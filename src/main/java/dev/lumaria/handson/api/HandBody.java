@@ -24,6 +24,10 @@ public final class HandBody {
 
     /** Further than this from the real hand it is stranded, and comes back by way of the body. */
     private static final double STRANDED = 0.8;
+    /** The widest region ever searched for blocks. */
+    private static final double REGION = 4;
+    /** A hand reported further than this from the body is not being tracked. */
+    public static final double FARTHEST = 2.5;
 
     private final Vector3d at = new Vector3d();
     private boolean placed;
@@ -150,6 +154,9 @@ public final class HandBody {
     public static Boxes blocks(Level level) {
         return region -> {
             List<AABB> found = new ArrayList<>();
+            // Never search far: a position from an untracked controller can be anywhere, and looking
+            // through every block between freezes the game. Written so that NaN is refused too.
+            if (!(region.getXsize() <= REGION && region.getYsize() <= REGION && region.getZsize() <= REGION)) return found;
             // One below as well: fences and walls stand taller than their own block.
             for (BlockPos pos : BlockPos.betweenClosed(
                     BlockPos.containing(region.minX, region.minY - 0.5, region.minZ),

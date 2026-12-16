@@ -40,6 +40,7 @@ public final class HandCollision {
         if (poses == null) return forget(type);
         VRPose pose = poses.getHand(type);
         Vec3 real = pose.getPositionVec3();
+        if (!(real.distanceTo(poses.getHmd().getPositionVec3()) <= HandBody.FARTHEST)) return forget(type);
         Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
         List<HandBody.Part> parts = HandBody.hand();
         InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;

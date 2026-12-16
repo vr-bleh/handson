@@ -70,6 +70,8 @@ public final class ArmRenderer {
             Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
             Vec3 held = HandCollision.update(hand);
             Vec3 fistAt = pose.getPositionVec3().add(held);
+            // Not tracked: draw no arm rather than one reaching across the world.
+            if (!(fistAt.distanceTo(head) <= HandBody.FARTHEST)) continue;
             Vector3d fist = new Vector3d(fistAt.x, fistAt.y, fistAt.z);
             Vector3f back = turn.transform(new Vector3f(0, 0, 1));
             Vector3d wrist = new Vector3d(fist).add(back.x * 0.07, back.y * 0.07, back.z * 0.07);

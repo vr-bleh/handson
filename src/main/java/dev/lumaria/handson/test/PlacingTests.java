@@ -551,4 +551,21 @@ public class PlacingTests {
             helper.succeed();
         });
     }
+
+    @GameTest(template = "empty")
+    public static void aHandFarAwayDoesNotFreezeTheGame(GameTestHelper helper) {
+        floor(helper);
+        HandBody.Boxes world = HandBody.blocks(helper.getLevel());
+        Vec3 o = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
+        Vector3d shoulder = new Vector3d(o.x, o.y, o.z);
+        long start = System.nanoTime();
+        // An untracked controller: the world's origin, and nonsense.
+        for (Vector3d wrist : new Vector3d[] {new Vector3d(), new Vector3d(Double.NaN), new Vector3d(1.0e9)}) {
+            new Arm().elbow(world, shoulder, wrist, new Vector3d(1, 0, 0), true, 0.5);
+            new HandBody().follow(world, wrist, HandBody.hand(), 0.3, shoulder);
+        }
+        helper.assertTrue(world.in(new net.minecraft.world.phys.AABB(Vec3.ZERO, o)).isEmpty(), "searched across the world");
+        helper.assertTrue(System.nanoTime() - start < 500_000_000L, "took too long");
+        helper.succeed();
+    }
 }

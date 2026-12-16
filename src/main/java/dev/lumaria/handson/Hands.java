@@ -73,6 +73,7 @@ public final class Hands {
 
     /** A tracked hand, stopped at surfaces the same way the player sees it stop. Worked out once a tick. */
     static Vec3 stopped(ServerPlayer player, InteractionHand hand, Vec3 tracked) {
+        if (!(tracked.distanceTo(player.getEyePosition()) <= HandBody.FARTHEST)) return tracked;
         Limb limb = limb(player, hand);
         long tick = player.level().getGameTime();
         if (limb.handTick == tick) return limb.at;

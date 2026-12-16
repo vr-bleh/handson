@@ -25,6 +25,8 @@ public final class Arm {
         along.div(distance);
         double length = Math.max(LENGTH, distance / 1.96);
         double half = distance / 2;
+        // No arm is this long: hang it straight and look at nothing.
+        if (!(distance <= HandBody.FARTHEST)) return new Vector3d(shoulder).fma(LENGTH, new Vector3d(0, -1, 0));
         double radius = Math.sqrt(Math.max(0, length * length - half * half));
 
         // Where an elbow naturally hangs: down, out to the side and a little back.

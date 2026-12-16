@@ -1,6 +1,7 @@
 package dev.lumaria.handson;
 
 import dev.lumaria.handson.api.DiscBody;
+import dev.lumaria.handson.api.HandBody;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -35,7 +36,7 @@ final class VisorHands {
         for (HandType type : HandType.values()) {
             InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             Vec3 tracked = vr.getPoseData().getHand(type).getPositionVec3();
-            if (tracked.distanceToSqr(at) > 1.5) continue;
+            if (tracked.distanceToSqr(at) > 1.5 || !(tracked.distanceTo(head) <= HandBody.FARTHEST)) continue;
             into.addAll(Hands.arm(player, hand, tracked, head, facing));
         }
     }
