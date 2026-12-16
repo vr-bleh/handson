@@ -121,13 +121,14 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         }
         // The pose last drawn, so it leaves from exactly where it was seen.
         VRPose pose = local.getPoseData(PlayerPoseType.RENDER).getHand(type);
+        Vec3 where = pose.getPositionVec3().add(HandCollision.offset(type));
         if (held != null && overShoulder(local.getPoseData().getHmd(), pose.getPositionVec3())) {
             send(new Grip(offhand, Grip.PUT_AWAY));
             return;
         }
         Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
         HeldGrip grip = held != null ? held.heldGrip() : HeldGrip.byTheRim();
-        Vec3 at = pose.getPositionVec3().add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
+        Vec3 at = where.add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
         Quaternionf facing = turn.mul(grip.turn(), new Quaternionf());
         Vector3f velocity = speed(type);
         Vector3f twist = spin(type);
@@ -155,7 +156,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             VRPose pose = poses.getHand(type);
             Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
             HeldGrip grip = thing.heldGrip();
-            Vec3 at = pose.getPositionVec3().add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
+            Vec3 at = pose.getPositionVec3().add(HandCollision.offset(type))
+                .add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
             return new PhysicsEntity.Pose(at, turn.mul(grip.turn(), new Quaternionf()));
         }
         return null;
@@ -171,7 +173,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             return new Grip(offhand, item.getId());
         }
         VRPose pose = local.getPoseData().getHand(type);
-        Vec3 hand = pose.getPositionVec3();
+        Vec3 hand = pose.getPositionVec3().add(HandCollision.offset(type));
         Vec3 touched = thing.nearestPoint(hand, 1f);
         if (touched.distanceTo(hand) > IN_HAND) return new Grip(offhand, item.getId());
         Vec3 middle = thing.position().subtract(touched);
@@ -205,7 +207,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         var local = VisorAPI.client().getVRLocalPlayer();
         if (local == null || local.getPoseData() == null) return null;
         VRPose pose = local.getPoseData().getHand(type);
-        Vec3 from = pose.getPositionVec3();
+        Vec3 from = pose.getPositionVec3().add(HandCollision.offset(type));
         Vec3 aim = pose.getDirectionVec3().normalize();
         InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         Entity best = null;

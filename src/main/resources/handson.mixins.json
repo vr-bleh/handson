@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "dev.lumaria.handson.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["VisorHandRendererMixin"],
+  "injectors": {"defaultRequire": 1}
+}

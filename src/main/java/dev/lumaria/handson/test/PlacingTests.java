@@ -11,6 +11,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import java.util.Optional;
 import dev.lumaria.handson.api.DiscBody;
+import dev.lumaria.handson.api.HandBody;
 import dev.lumaria.handson.api.HeldGrip;
 import org.joml.Vector3d;
 import org.joml.Quaternionf;
@@ -415,6 +416,45 @@ public class PlacingTests {
             item -> !item.isRemoved());
         helper.assertTrue(out.size() == 1 && out.get(0).getX() - seen.x > 0.25,
             "still at the hand: " + (out.isEmpty() ? "gone" : out.get(0).getX() - seen.x));
+        helper.succeed();
+    }
+
+    private static Vector3d move(GameTestHelper helper, HandBody hand, Vec3 to) {
+        Vec3 real = helper.absoluteVec(to);
+        return hand.follow(HandBody.blocks(helper.getLevel()), new Vector3d(real.x, real.y, real.z),
+            HandBody.arm(new Quaternionf()));
+    }
+
+    @GameTest(template = "empty")
+    public static void aHandStopsOnTheFloorAndSlides(GameTestHelper helper) {
+        floor(helper);
+        double top = floorTop(helper);
+        HandBody hand = new HandBody();
+        Vector3d free = move(helper, hand, new Vec3(1.5, 2.5, 2.5));
+        helper.assertTrue(free.distance(new Vector3d(helper.absoluteVec(new Vec3(1.5, 2.5, 2.5)).toVector3f())) < 0.01,
+            "held back in open air");
+        // Reach down into the floor and along: it should stay on top and still move along.
+        Vector3d down = move(helper, hand, new Vec3(2.4, 1.7, 2.5));
+        helper.assertTrue(down.y > top + 0.055, "sank into the floor: " + (down.y - top));
+        helper.assertTrue(down.x - free.x > 0.8, "did not slide: " + (down.x - free.x));
+        // Lifting it again lets it go straight back to the controller.
+        Vector3d up = move(helper, hand, new Vec3(2.4, 2.5, 2.5));
+        helper.assertTrue(Math.abs(up.y - top - 0.5) < 0.01, "stuck: " + (up.y - top));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aHandDoesNotPushThroughAWall(GameTestHelper helper) {
+        floor(helper);
+        for (int y = 2; y < 5; y++) helper.setBlock(new BlockPos(3, y, 2), Blocks.STONE);
+        double face = helper.absolutePos(new BlockPos(3, 2, 2)).getX();
+        HandBody hand = new HandBody();
+        move(helper, hand, new Vec3(2.6, 2.5, 2.5));
+        Vector3d stopped = move(helper, hand, new Vec3(3.4, 2.5, 2.5));
+        helper.assertTrue(stopped.x < face - 0.05, "went in: " + (stopped.x - face));
+        // Reaching far past gives up rather than leaving the hand behind.
+        Vector3d jumped = move(helper, hand, new Vec3(4.6, 2.5, 2.5));
+        helper.assertTrue(jumped.x > face + 1, "left behind: " + (jumped.x - face));
         helper.succeed();
     }
 }

@@ -40,6 +40,8 @@ final class VisorHands {
                 : now.subtract(vr.getPoseDataPrevious().getHand(type).getPositionVec3());
             // A jump this big is a teleport or lost tracking, not a swipe.
             if (moved.lengthSqr() > 2) moved = Vec3.ZERO;
+            // It pushes from where the hand really is, stopped at any surface.
+            now = Hands.stopped(player, type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND, now);
             into.add(new DiscBody.Ball(new Vector3d(now.x, now.y, now.z), HAND_RADIUS,
                 new Vector3d(moved.x, moved.y, moved.z)));
         }
