@@ -87,9 +87,15 @@ public final class DiscBody {
     }
 
     public void step(Solids solids, double gravity, List<Ball> balls) {
+        step(solids, gravity, balls, List.of());
+    }
+
+    /** {@code others} are plates it must not pass through; each of them minds this one in turn. */
+    public void step(Solids solids, double gravity, List<Ball> balls, List<DiscBody> others) {
         touching = false;
         double reach = velocity.length() + spin.length() * halfWidth + gravity;
         for (Ball ball : balls) reach = Math.max(reach, ball.velocity().length());
+        for (DiscBody other : others) reach = Math.max(reach, other.velocity.length());
         int slices = (int) Math.max(8, Math.min(48, Math.ceil(reach / 0.02)));
         double dt = 1.0 / slices;
         Vector3d[] previous = new Vector3d[points.length];
@@ -104,7 +110,7 @@ public final class DiscBody {
             }
             // Balls are where they were at this moment of the tick, so a fast swipe does not skip past.
             double behind = 1 - (slice + 1) * dt;
-            collide(solids, previous, balls, behind);
+            collide(solids, previous, balls, others, behind);
         }
         velocity.mul(0.99);
         spin.mul(touching ? 0.96 : 0.99);
@@ -126,7 +132,34 @@ public final class DiscBody {
         return world(local);
     }
 
-    private void collide(Solids solids, Vector3d[] previous, List<Ball> balls, double behind) {
+    /** How close counts as touching another plate. Plates are so thin that a margin is needed. */
+    private static final double SKIN = 0.012;
+
+    private void against(DiscBody other, double behind, List<Contact> contacts) {
+        if (position.distance(other.position) > halfWidth + other.halfWidth + SKIN) return;
+        Vector3d centre = new Vector3d(other.position).fma(-behind, other.velocity);
+        Vector3d face = other.orientation.transform(new Vector3d(0, 0, 1));
+        // Which side of it this plate is on.
+        if (face.dot(position.sub(centre, new Vector3d())) < 0) face.negate();
+        double reach = other.halfThickness + SKIN;
+        for (Vector3d local : points) {
+            Vector3d point = world(local);
+            Vector3d there = other.orientation.transformInverse(point.sub(centre, new Vector3d()));
+            if (Math.pow(there.x / other.halfWidth, 2) + Math.pow(there.y / other.halfHeight, 2) > 1) continue;
+            double out = point.sub(centre, new Vector3d()).dot(face);
+            if (out >= reach || out < -reach) continue;
+            Contact contact = new Contact();
+            contact.normal = face;
+            // Only half each: the other plate moves away too.
+            contact.depth = Math.min((reach - out) * 0.5, 0.02);
+            contact.arm = point.sub(position, new Vector3d());
+            contact.moving = new Vector3d(other.velocity);
+            contact.target = other.velocity.dot(face);
+            contacts.add(contact);
+        }
+    }
+
+    private void collide(Solids solids, Vector3d[] previous, List<Ball> balls, List<DiscBody> others, double behind) {
         List<Contact> contacts = new ArrayList<>();
         for (int i = 0; i < points.length; i++) {
             Vector3d point = world(points[i]);
@@ -138,6 +171,7 @@ public final class DiscBody {
             contact.target = closing < -BOUNCE_FROM ? -BOUNCE * closing : 0;
             contacts.add(contact);
         }
+        for (DiscBody other : others) against(other, behind, contacts);
         for (Ball ball : balls) {
             Vector3d centre = new Vector3d(ball.centre()).fma(-behind, ball.velocity());
             Vector3d point = nearest(centre);

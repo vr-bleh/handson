@@ -431,7 +431,8 @@ public class PlacingTests {
         double top = floorTop(helper);
         HandBody hand = new HandBody();
         Vector3d free = move(helper, hand, new Vec3(1.5, 2.5, 2.5));
-        helper.assertTrue(free.distance(new Vector3d(helper.absoluteVec(new Vec3(1.5, 2.5, 2.5)).toVector3f())) < 0.01,
+        Vec3 asked = helper.absoluteVec(new Vec3(1.5, 2.5, 2.5));
+        helper.assertTrue(free.distance(new Vector3d(asked.x, asked.y, asked.z)) < 0.01,
             "held back in open air");
         // Reach down into the floor and along: it should stay on top and still move along.
         Vector3d down = move(helper, hand, new Vec3(2.4, 1.7, 2.5));
@@ -455,6 +456,55 @@ public class PlacingTests {
         // Reaching far past gives up rather than leaving the hand behind.
         Vector3d jumped = move(helper, hand, new Vec3(4.6, 2.5, 2.5));
         helper.assertTrue(jumped.x > face + 1, "left behind: " + (jumped.x - face));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aDiscRestsOnAnotherAndFallsWhenItGoes(GameTestHelper helper) {
+        PlacedItem lower = setDown(helper, 2.5, 0.05, lying());
+        double floor = floorTop(helper);
+        helper.runAtTickTime(10, () -> {
+            PlacedItem upper = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.5, 2.3, 2.5));
+            upper.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+            upper.setTumble(lying(), new Vector3f());
+            helper.runAtTickTime(50, () -> {
+                helper.assertTrue(upper.getY() - lower.getY() > 0.015, "went through: " + (upper.getY() - lower.getY()));
+                lower.discard();
+            });
+            helper.runAtTickTime(90, () -> {
+                helper.assertTrue(upper.getY() - floor < 0.02, "hung in the air: " + (upper.getY() - floor));
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aMovingDiscKnocksAnother(GameTestHelper helper) {
+        PlacedItem still = setDown(helper, 2.5, 0.03, lying());
+        double[] start = {0};
+        helper.runAtTickTime(20, () -> {
+            start[0] = still.getX();
+            PlacedItem sliding = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(1.8, 2.03, 2.5));
+            sliding.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+            sliding.setTumble(lying(), new Vector3f());
+            sliding.setDeltaMovement(0.35, 0.02, 0);
+        });
+        helper.runAtTickTime(70, () -> {
+            helper.assertTrue(still.getX() - start[0] > 0.05, "was not moved: " + (still.getX() - start[0]));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aForearmInsideABlockDoesNotThrowTheHand(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.STONE);
+        HandBody hand = new HandBody();
+        // The hand is in the open; turned this way the forearm runs back into the block behind it.
+        Vec3 real = helper.absoluteVec(new Vec3(2.5, 2.5, 2.9));
+        Vector3d found = move(helper, hand, new Vec3(2.5, 2.5, 2.9));
+        helper.assertTrue(found.distance(new Vector3d(real.x, real.y, real.z)) < 0.12,
+            "thrown " + found.distance(new Vector3d(real.x, real.y, real.z)));
         helper.succeed();
     }
 }

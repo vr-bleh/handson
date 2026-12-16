@@ -80,6 +80,9 @@ public final class HandBody {
                         Math.max(box.minZ, Math.min(box.maxZ, p.z)));
                     double distance = closest.distance(p);
                     if (distance >= r - 1.0e-6) continue;
+                    // A forearm or disc already inside a block (a turn of the wrist can do that) is left
+                    // there: throwing the hand out of whichever side is nearest looks like teleporting.
+                    if (distance <= 1.0e-6 && part != parts.get(0)) continue;
                     if (distance > 1.0e-6) {
                         at.add(p.sub(closest).mul((r - distance) / distance));
                     } else {

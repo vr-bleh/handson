@@ -20,6 +20,9 @@ import org.vmstudio.visor.api.common.player.VRPose;
 public final class HandCollision {
     private static final Map<HandType, HandBody> BODIES = new EnumMap<>(HandType.class);
     private static final Map<HandType, Vec3> OFFSETS = new EnumMap<>(HandType.class);
+    private static final Map<HandType, Long> LAST = new EnumMap<>(HandType.class);
+    /** How fast the drawn hand may close a gap, in blocks a second: enough for a hand, too slow to jump. */
+    private static final double GLIDE = 3.5;
 
     private HandCollision() {}
 
@@ -44,7 +47,16 @@ public final class HandCollision {
         if (held != null) HandBody.addDisc(parts, turn, held.heldGrip());
         Vector3d found = BODIES.computeIfAbsent(type, key -> new HandBody())
             .follow(HandBody.blocks(player.level()), new Vector3d(real.x, real.y, real.z), parts);
-        Vec3 offset = new Vec3(found.x - real.x, found.y - real.y, found.z - real.z);
+        Vec3 wanted = new Vec3(found.x - real.x, found.y - real.y, found.z - real.z);
+
+        // In open air both are nothing and the hand follows exactly. Only the change in how far it is
+        // held back is eased, so it glides off a corner instead of jumping.
+        long now = System.nanoTime();
+        double seconds = Math.min(0.05, (now - LAST.getOrDefault(type, now)) / 1.0e9);
+        LAST.put(type, now);
+        Vec3 change = wanted.subtract(offset(type));
+        double most = GLIDE * seconds;
+        Vec3 offset = change.length() <= most ? wanted : offset(type).add(change.normalize().scale(most));
 
         // A tap in the controller as the hand meets something.
         if (offset.length() > 0.01 && offset(type).length() <= 0.004) {
@@ -57,6 +69,7 @@ public final class HandCollision {
     private static Vec3 forget(HandType type) {
         BODIES.remove(type);
         OFFSETS.remove(type);
+        LAST.remove(type);
         return Vec3.ZERO;
     }
 }
