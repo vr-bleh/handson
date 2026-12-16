@@ -160,8 +160,7 @@ final class SableShips {
                 if (!(Sable.HELPER.getContaining(level, pos) instanceof ServerSubLevel ship) || ship.isRemoved()) continue;
                 if (standingOn(player, ship.getUniqueId())) continue;
                 Float reach = held.getKey() == InteractionHand.MAIN_HAND ? REACH.get(player.getUUID()) : null;
-                Vec3 hand = reach != null ? player.getEyePosition().add(player.getLookAngle().scale(reach))
-                    : Hands.vrHand(player, held.getKey());
+                Vec3 hand = reach != null ? Hands.pointedAt(player, reach) : Hands.vrHand(player, held.getKey());
                 if (hand == null) continue;
                 Vec3 bar = Surfaces.handleCenter(pos, state);
                 PhysicsConstraintHandle joint = pipeline.addConstraint(null, ship, new FreeConstraintConfiguration(

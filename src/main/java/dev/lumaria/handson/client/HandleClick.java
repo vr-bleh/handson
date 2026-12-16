@@ -14,14 +14,17 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Holding a Create Aeronautics handle with the use button, by the crosshair, in place of Create's own
+ * Holding a Create Aeronautics handle with the use button, by the crosshair (the hand's pointer in VR), in place of Create's own
  * two kinds of click. It is the same as a VR grip on it: one pull, as strong as your strength, between
- * a point ahead of your eyes and the handle. Hanging, it is shared by weight; braced, only the ship moves.
+ * a point along your aim and the handle. Hanging, it is shared by weight; braced, only the ship moves.
  */
 public final class HandleClick {
     /** At speed 5, the fastest the body is pulled along, in blocks a tick. */
     private static final double FASTEST = 0.45;
     private static final double SLIP = 4;
+
+    /** Set when Visor is there: the main hand's position and pointing direction, or null when not in VR. */
+    public static java.util.function.Supplier<Vec3[]> handRay = () -> null;
 
     private static Ships.Anchor held;
     private static double reach;
@@ -39,11 +42,17 @@ public final class HandleClick {
         Vec3 bar = Ships.world(level, anchor);
         if (bar == null) return false;
         held = anchor;
-        reach = Math.max(1, Math.min(2.5, bar.distanceTo(player.getEyePosition())));
+        reach = Math.max(1, Math.min(2.5, bar.distanceTo(origin(player)[0])));
         Hold.Heft.mine = 1f;
         player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         PacketDistributor.sendToServer(new Hold(Hold.LOOKING, true, Optional.of(pos), (float) reach));
         return true;
+    }
+
+    /** Where the pull aims from: the VR hand's pointer, else the eyes. */
+    private static Vec3[] origin(LocalPlayer player) {
+        Vec3[] ray = handRay.get();
+        return ray != null ? ray : new Vec3[] {player.getEyePosition(), player.getLookAngle()};
     }
 
     private static void stop() {
@@ -64,7 +73,8 @@ public final class HandleClick {
             return;
         }
         Vec3 bar = Ships.world(player.level(), held);
-        Vec3 hand = player.getEyePosition().add(player.getLookAngle().scale(reach));
+        Vec3[] ray = origin(player);
+        Vec3 hand = ray[0].add(ray[1].scale(reach));
         if (bar == null || bar.distanceTo(hand) > SLIP) {
             stop();
             return;

@@ -146,6 +146,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         PhysicsEntity.heldHere = VisorGrab::heldPose;
         PlacedItem.handHeight = VisorGrab::handHeight;
         PhysicsEntity.handsHere = this::hands;
+        HandleClick.handRay = VisorGrab::mainHandRay;
         VisorAPI.addonManager().getRegistries().itemPoses().registerComponent(new HeldDiscPose(this));
         NeoForge.EVENT_BUS.addListener(this::outline);
         com.mojang.logging.LogUtils.getLogger().info("Hands On: grip grabbing registered with Visor");
@@ -286,6 +287,17 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         Vec3 ahead = head.getDirectionVec3().multiply(1, 0, 1).normalize();
         Vec3 from = hand.subtract(head.getPositionVec3());
         return from.dot(ahead) < -0.03 && from.y > -0.3 && from.length() < 0.6;
+    }
+
+    /** The main hand's position and pointing direction while in VR, else null. */
+    private static Vec3[] mainHandRay() {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        VRStateMode state = VisorAPI.clientState().stateMode();
+        if (local == null || local.getPoseData() == null || (state != VRStateMode.ACTIVE && state != VRStateMode.FOCUSED)) {
+            return null;
+        }
+        VRPose pose = local.getPoseData().getHand(HandType.MAIN);
+        return new Vec3[] {pose.getPositionVec3(), pose.getDirectionVec3().normalize()};
     }
 
     /** Where something this player holds is, pinned to the hand with no delay. */

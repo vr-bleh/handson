@@ -117,6 +117,13 @@ public final class Hands {
         return ModList.get().isLoaded("visor") ? VisorHands.handPosition(player, hand) : null;
     }
 
+    /** That far along the main hand's pointer in VR, else ahead of the eyes. */
+    public static Vec3 pointedAt(ServerPlayer player, double distance) {
+        Vec3[] ray = ModList.get().isLoaded("visor") ? VisorHands.handRay(player, InteractionHand.MAIN_HAND) : null;
+        return ray != null ? ray[0].add(ray[1].scale(distance))
+            : player.getEyePosition().add(player.getLookAngle().scale(distance));
+    }
+
     /** Where the controller really is, without stopping at anything. */
     public static Vec3 tracked(ServerPlayer player, InteractionHand hand) {
         Vec3 real = ModList.get().isLoaded("visor") ? VisorHands.handPosition(player, hand) : null;

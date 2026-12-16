@@ -80,9 +80,12 @@ public record Stats(int speed, int strength) implements CustomPacketPayload {
         return 0.5 + 0.1 * strength;
     }
 
-    /** 0.2 to 2 times normal: how much force and weight. */
+    /**
+     * How much force and weight, doubling every 1.25 points: about a tenth of normal at 1,
+     * 16 times at 10. So a strong player lifts ships a weak one cannot budge.
+     */
     public double strengthScale() {
-        return strength / (double) NORMAL;
+        return Math.pow(2, (strength - NORMAL) / 1.25);
     }
 
     static void register(IEventBus modBus) {
