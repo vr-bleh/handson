@@ -117,6 +117,8 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         PhysicsEntity thing = PhysicsEntity.inHand(player, hand);
         if (thing != null) {
             thing.release();
+            // Let go of part way into a slot, it stays there.
+            if (thing.isFixture()) return;
             Quaternionf facing = thing.getOrientation();
             if (seen(player)) {
                 thing.setPos(at.get());

@@ -673,54 +673,117 @@ public class PlacingTests {
             helper.getLevel().getBlockEntity(helper.absolutePos(BOX));
     }
 
-    private static PlacedItem overJukebox(GameTestHelper helper) {
+    /** A player holding a disc with its middle just above the jukebox's top. */
+    private static PlacedItem heldOverJukebox(GameTestHelper helper, ServerPlayer player) {
+        helper.setBlock(BOX, Blocks.JUKEBOX);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
+        Vec3 middle = Hands.tracked(player, InteractionHand.MAIN_HAND).add(new Vec3(
+            Hands.rotation(player, InteractionHand.MAIN_HAND)
+                .transform(new Vector3f(HeldGrip.byTheRim().offset()))));
+        Vec3 wanted = helper.absoluteVec(new Vec3(2.5, 3.12, 2.5));
+        player.teleportTo(player.getX() + wanted.x - middle.x, player.getY() + wanted.y - middle.y,
+            player.getZ() + wanted.z - middle.z);
+        new Grip(false, Grip.TAKE_OUT).apply(player);
+        return (PlacedItem) PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+    }
+
+    private static List<PlacedItem> discsAt(GameTestHelper helper) {
+        return helper.getLevel().getEntitiesOfClass(PlacedItem.class,
+            new net.minecraft.world.phys.AABB(helper.absolutePos(BOX)).inflate(2), disc -> !disc.isRemoved());
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aDiscGoesInOnlyAsFarAsItIsPushed(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem placed = heldOverJukebox(helper, player);
+        double top = helper.absolutePos(BOX).getY() + 1;
+        double[] start = {0};
+        helper.runAtTickTime(5, () -> {
+            helper.assertTrue(placed.isGuided(), "did not line up");
+            helper.assertTrue(Math.abs(face(placed).y) < 0.01f, "not upright");
+            helper.assertTrue(box(helper).getTheItem().isEmpty(), "went in by itself");
+            start[0] = placed.getY();
+            player.teleportTo(player.getX(), player.getY() - 0.05, player.getZ());
+        });
+        helper.runAtTickTime(10, () -> {
+            helper.assertTrue(Math.abs(start[0] - placed.getY() - 0.05) < 0.01, "did not follow the push");
+            // Letting go part way leaves it standing there.
+            new Grip(false, Grip.LET_GO).apply(player);
+        });
+        helper.runAtTickTime(20, () -> {
+            helper.assertTrue(placed.isFixture() && !placed.isHeld() && !placed.isRemoved(), "not left in the slot");
+            helper.assertTrue(box(helper).getTheItem().isEmpty(), "the jukebox has it too");
+            helper.assertTrue(placed.getY() > top - 0.02, "sank by itself");
+            new Grip(false, placed.getId()).apply(player);
+            helper.assertTrue(placed.isHeld() && !placed.isFixture(), "could not take it back");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void pushedRightInItPlays(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem placed = heldOverJukebox(helper, player);
+        for (int i = 0; i < 10; i++) {
+            helper.runAtTickTime(5 + i * 2, () -> {
+                if (!placed.isRemoved()) player.teleportTo(player.getX(), player.getY() - 0.04, player.getZ());
+            });
+        }
+        helper.runAtTickTime(40, () -> {
+            helper.assertTrue(box(helper).getTheItem().is(Items.MUSIC_DISC_CAT), "not in the jukebox");
+            helper.assertTrue(box(helper).getSongPlayer().isPlaying(), "not playing");
+            helper.assertTrue(placed.isRemoved() && discsAt(helper).isEmpty(), "a second copy is showing");
+            helper.assertTrue(player.getMainHandItem().isEmpty() && player.getInventory().countItem(Items.MUSIC_DISC_CAT) == 0,
+                "duplicated");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void itComesBackUpWhenTheSongEnds(GameTestHelper helper) {
         floor(helper);
         helper.setBlock(BOX, Blocks.JUKEBOX);
-        PlacedItem placed = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.5, 3.4, 2.5));
-        placed.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
-        placed.setTumble(lying(), new Vector3f());
-        return placed;
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 100)
-    public static void aDiscDroppedOnAJukeboxGoesInAndStandsThere(GameTestHelper helper) {
-        PlacedItem placed = overJukebox(helper);
-        helper.runAtTickTime(40, () -> {
-            helper.assertTrue(box(helper).getTheItem().is(Items.MUSIC_DISC_CAT), "jukebox is empty");
-            helper.assertBlockProperty(BOX, net.minecraft.world.level.block.JukeboxBlock.HAS_RECORD, true);
-            helper.assertTrue(!placed.isRemoved() && placed.isFixture(), "nothing to see in the slot");
-            helper.assertTrue(Math.abs(face(placed).y) < 0.05f, "not upright: " + face(placed).y);
-            helper.succeed();
-        });
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 120)
-    public static void grabbingItPullsItOutOnce(GameTestHelper helper) {
-        ServerPlayer player = player(helper, false);
-        PlacedItem placed = overJukebox(helper);
-        helper.runAtTickTime(40, () -> {
-            player.moveTo(placed.getX() - 0.6, placed.getY() - 1.4, placed.getZ(), -90f, 0f);
-            new Grip(false, placed.getId(), new Vector3f(), new Vector3f(), Optional.of(new Vec3(0, 0, -0.1)),
-                new Quaternionf()).apply(player);
-        });
-        helper.runAtTickTime(60, () -> {
-            helper.assertTrue(box(helper).getTheItem().isEmpty(), "still in the jukebox");
-            helper.assertTrue(placed.isHeldBy(player, InteractionHand.MAIN_HAND) && !placed.isFixture(), "not in hand");
-            helper.assertTrue(player.getInventory().countItem(Items.MUSIC_DISC_CAT) == 0, "duplicated");
+        box(helper).setTheItem(new ItemStack(Items.MUSIC_DISC_CAT));
+        box(helper).getPersistentData().putBoolean(PlacedItem.BY_HAND, true);
+        helper.runAtTickTime(5, () -> box(helper).getSongPlayer().stop(helper.getLevel(),
+            helper.getLevel().getBlockState(helper.absolutePos(BOX))));
+        helper.runAtTickTime(20, () -> {
+            helper.assertTrue(box(helper).getTheItem().isEmpty(), "still inside");
+            List<PlacedItem> out = discsAt(helper);
+            helper.assertTrue(out.size() == 1 && out.get(0).isFixture(), "did not come up: " + out.size());
+            double above = out.get(0).getY() - helper.absolutePos(BOX).getY() - 1;
+            helper.assertTrue(Math.abs(above) < 0.01, "not half out: " + above);
             helper.succeed();
         });
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
-    public static void breakingTheJukeboxLeavesOneDiscOnly(GameTestHelper helper) {
-        PlacedItem placed = overJukebox(helper);
-        helper.runAtTickTime(40, () -> helper.destroyBlock(BOX));
+    public static void onlyRecordsPushedInByHandComeUp(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(BOX, Blocks.JUKEBOX);
+        box(helper).setTheItem(new ItemStack(Items.MUSIC_DISC_CAT));
+        helper.runAtTickTime(5, () -> box(helper).getSongPlayer().stop(helper.getLevel(),
+            helper.getLevel().getBlockState(helper.absolutePos(BOX))));
+        helper.runAtTickTime(20, () -> {
+            helper.assertTrue(!box(helper).getTheItem().isEmpty() && discsAt(helper).isEmpty(), "a machine's record left");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void breakingTheJukeboxDropsAHalfOutDiscUnharmed(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(BOX, Blocks.JUKEBOX);
+        box(helper).setTheItem(new ItemStack(Items.MUSIC_DISC_CAT));
+        helper.runAtTickTime(2, () -> helper.assertTrue(
+            PlacedItem.popOut(helper.getLevel(), helper.absolutePos(BOX), 0f), "would not pop"));
+        helper.runAtTickTime(15, () -> helper.destroyBlock(BOX));
         helper.runAtTickTime(60, () -> {
-            helper.assertTrue(placed.isRemoved(), "the one in the slot stayed");
-            int discs = helper.getLevel().getEntitiesOfClass(ItemEntity.class,
+            List<PlacedItem> out = discsAt(helper);
+            helper.assertTrue(out.size() == 1 && !out.get(0).isFixture(), "discs: " + out.size());
+            helper.assertTrue(helper.getLevel().getEntitiesOfClass(ItemEntity.class,
                 new net.minecraft.world.phys.AABB(helper.absolutePos(BOX)).inflate(4),
-                drop -> drop.getItem().is(Items.MUSIC_DISC_CAT)).size();
-            helper.assertTrue(discs == 1, "discs dropped: " + discs);
+                drop -> drop.getItem().is(Items.MUSIC_DISC_CAT)).isEmpty(), "a second copy dropped");
             helper.succeed();
         });
     }

@@ -135,6 +135,10 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             return;
         }
         // The pose last drawn, so it leaves from exactly where it was seen.
+        if (held != null && held.isGuided()) {
+            send(new Grip(offhand, Grip.LET_GO));
+            return;
+        }
         VRPose pose = local.getPoseData(PlayerPoseType.RENDER).getHand(type);
         Vec3 where = pose.getPositionVec3().add(HandCollision.offset(type));
         if (held != null && overShoulder(local.getPoseData().getHmd(), pose.getPositionVec3())) {
@@ -195,7 +199,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         if (player == null || local == null) return null;
         for (HandType type : HandType.values()) {
             InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
-            if (!thing.isHeldBy(player, hand)) continue;
+            if (!thing.isHeldBy(player, hand) || thing.isGuided()) continue;
             var poses = local.getPoseData(forDrawing ? PlayerPoseType.RENDER : PlayerPoseType.TICK);
             if (poses == null) return null;
             VRPose pose = poses.getHand(type);

@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.14.0)
+## Now (0.15.0)
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
 - Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
   gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
@@ -22,8 +22,10 @@ Not yet reviewed line by line.
   the controller. A tap in the controller marks the contact (`HandBody`).
 - The arms drawn are Visor's own. (Two-part arms with elbows were tried in 0.10 and dropped: they looked worse.)
 - Hand and forearm touch loose objects, so a disc can lie on your arm.
-- **Jukebox:** bring a disc to the top of an empty jukebox, held or dropped, and it slides in, stands half showing and
-  plays; grab it to pull it out. Walking into a jukebox no longer steps you up onto it.
+- **Jukebox:** hold a disc over an empty one and it lines up; push it down and it goes in as far as you push,
+  and plays once it is all the way in. Let go part way and it stands there; grab it, or push it on with a hand.
+  Hit the top to pop the record back up halfway; one you pushed in also comes up when its song ends.
+  Walking into a jukebox does not step you up onto it.
 - Creatures are solid to discs, and the thrower's own screen has the same things in the way as the server.
 - All loose objects are simulated together (`PhysicsWorld`) and trade momentum.
 - VR hands are physical: they nudge and flick discs, and a disc can rest on a hand.

@@ -389,7 +389,6 @@ public abstract class PhysicsEntity extends Entity {
         body.spin.set(news.spin());
         entityData.set(ORIENTATION, new Quaternionf(news.turn()).normalize());
         entityData.set(AIRBORNE, !news.resting());
-        if (tryFixture()) return;
         if (news.done()) {
             disown();
             if (news.resting()) {
@@ -411,8 +410,11 @@ public abstract class PhysicsEntity extends Entity {
         return new Pose(new Vec3(at.x, at.y, at.z), turn.get(new Quaternionf()));
     }
 
-    /** Server: whether it has just gone into something made to take it; if so, physics is done with it. */
-    protected boolean tryFixture() {
+    /** Server, while held: something may steer it instead of the hand, such as a slot it is being pushed into. */
+    protected void guide(ServerPlayer player) {}
+
+    /** Whether it is being steered so, and should not be pinned to the hand. */
+    public boolean isGuided() {
         return false;
     }
 
@@ -444,7 +446,7 @@ public abstract class PhysicsEntity extends Entity {
         else if (player.level() != level()) stow(player);
         else {
             followHand(player);
-            tryFixture();
+            guide(player);
         }
     }
 
@@ -632,7 +634,6 @@ public abstract class PhysicsEntity extends Entity {
         entityData.set(ORIENTATION, moved.orientation.get(new Quaternionf()));
         setOnGround(moved.touching());
         entityData.set(AIRBORNE, !moved.touching());
-        if (!pulled && tryFixture()) return;
 
         boolean still = !pulled && !touched && !leaningOn(all, moved) && moved.touching()
             && moved.velocity.length() < 0.008 && moved.spin.length() < 0.04;

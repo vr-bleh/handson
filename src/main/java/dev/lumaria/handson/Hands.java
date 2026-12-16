@@ -78,7 +78,7 @@ public final class Hands {
         Quaternionf turn = rotation(player, hand);
         List<HandBody.Part> parts = HandBody.arm(turn);
         PhysicsEntity held = PhysicsEntity.inHand(player, hand);
-        if (held != null) HandBody.addDisc(parts, turn, held.heldGrip());
+        if (held != null && !held.isGuided()) HandBody.addDisc(parts, turn, held.heldGrip());
         Vec3 eye = player.getEyePosition();
         Vector3d found = limb.hand.follow(HandBody.blocks(player.level()),
             new Vector3d(tracked.x, tracked.y, tracked.z), parts, 0.3, new Vector3d(eye.x, eye.y - 0.3, eye.z));
@@ -110,6 +110,13 @@ public final class Hands {
         limb.rods.add(new DiscBody.Ball(fist, 0.075, moved));
         limb.rods.add(new DiscBody.Ball(fist, end, 0.065, swung));
         return limb.rods;
+    }
+
+    /** Where the controller really is, without stopping at anything. */
+    public static Vec3 tracked(ServerPlayer player, InteractionHand hand) {
+        Vec3 real = ModList.get().isLoaded("visor") ? VisorHands.handPosition(player, hand) : null;
+        return real != null ? real
+            : player.getEyePosition().add(player.getViewVector(1f).scale(0.6)).add(0, -0.3, 0);
     }
 
     /** The tracked hand in VR, otherwise a spot just in front of the chest. */

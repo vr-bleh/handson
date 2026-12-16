@@ -8,10 +8,12 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -33,17 +35,30 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.ITEM_STACK);
     private static final EntityDataAccessor<Boolean> SLOTTED =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
-    private static final int SLIDE_TICKS = 6;
-    /** Where the middle sits above the top of the jukebox, so that half of it shows. */
-    private static final double STANDS_AT = 0.02;
+    private static final EntityDataAccessor<Boolean> GUIDED =
+        SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
+    /** Marks a jukebox whose record was pushed in by hand, so it comes back up by itself. */
+    public static final String BY_HAND = "handson_by_hand";
+    private static final int RISE_TICKS = 4;
 
-    /** Server: the jukebox it is in. The jukebox holds the real record; this is what can be seen and grabbed. */
+    /*
+     * Server. A record is only ever in one place: in this object while any of it shows, in the jukebox once
+     * it is all the way in.
+     */
     private BlockPos jukebox;
-    private int slideTicks;
-    private Vec3 slideFrom = Vec3.ZERO;
-    private final Quaternionf turnFrom = new Quaternionf();
-    /** Just pulled out: it must get clear of the slot before it can go back in. */
+    /** How high its middle is above the top of that jukebox. */
+    private double height;
+    private int rising;
+    /** While guided: where the hand and the disc were when it lined up. */
+    private double handFrom, heightFrom;
+    private final Map<UUID, Double> pushers = new HashMap<>();
+    /** Just pulled out: it must get clear of the slot before it lines up again. */
     private boolean mustLeaveSlot;
+
+    /** Half the height of the disc, standing. */
+    private static double half() {
+        return HandsOn.DISC_SIZE * 10 / 32;
+    }
 
     /** Closer than this, a grab takes it at once; further away it flies over. */
     private static final double TOUCHING = 0.6;
@@ -65,6 +80,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         super.defineSynchedData(builder);
         builder.define(ITEM, ItemStack.EMPTY);
         builder.define(SLOTTED, false);
+        builder.define(GUIDED, false);
     }
 
     @Override
@@ -73,9 +89,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
             discard();
             return;
         }
-        if (!level().isClientSide && jukebox != null) {
+        if (!level().isClientSide && jukebox != null && entityData.get(SLOTTED)) {
             baseTick();
-            stayInSlot();
+            sitInSlot();
             return;
         }
         super.tick();
@@ -86,71 +102,155 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         return entityData.get(SLOTTED);
     }
 
-    /** The jukebox whose slot it is at, if that one is empty. */
-    private BlockPos slotBelow() {
-        BlockPos pos = BlockPos.containing(getX(), getY() - 0.12, getZ());
-        BlockState state = level().getBlockState(pos);
-        double height = getY() - (pos.getY() + 1);
-        boolean over = state.is(Blocks.JUKEBOX) && !state.getValue(JukeboxBlock.HAS_RECORD)
-            && Math.abs(getX() - pos.getX() - 0.5) < 0.3 && Math.abs(getZ() - pos.getZ() - 0.5) < 0.3
-            && height > -0.1 && height < 0.2;
-        return over ? pos : null;
-    }
-
     @Override
-    protected boolean tryFixture() {
-        BlockPos pos = slotBelow();
-        if (pos == null) {
-            mustLeaveSlot = false;
-            return false;
-        }
-        if (mustLeaveSlot || !getItem().has(DataComponents.JUKEBOX_PLAYABLE)
-            || !(level().getBlockEntity(pos) instanceof JukeboxBlockEntity box) || !box.getTheItem().isEmpty()) {
-            return false;
-        }
-        release();
-        disown();
-        jukebox = pos;
-        slideTicks = 0;
-        slideFrom = position();
-        turnFrom.set(getOrientation());
-        // It keeps the way it was facing, stood upright.
-        Vector3f face = getOrientation().transform(new Vector3f(0, 0, 1));
-        if (face.x * face.x + face.z * face.z > 0.04f) setYRot((float) -Math.toDegrees(Math.atan2(face.x, face.z)));
-        setDeltaMovement(Vec3.ZERO);
-        entityData.set(SLOTTED, true);
-        box.setTheItem(getItem().copy());
-        return true;
+    public boolean isGuided() {
+        return entityData.get(GUIDED);
     }
 
-    /** Slide down into the slot, and stay for as long as the jukebox still has the record. */
-    private void stayInSlot() {
-        if (!(level().getBlockEntity(jukebox) instanceof JukeboxBlockEntity box)
-            || !ItemStack.isSameItemSameComponents(box.getTheItem(), getItem())) {
-            // Taken out some other way, or the jukebox is gone; it has dropped the record itself.
-            discard();
+    private static boolean taken(Level level, BlockPos pos, PlacedItem except) {
+        return !level.getEntitiesOfClass(PlacedItem.class, new AABB(pos.above()).inflate(0.3),
+            other -> other != except && !other.isRemoved() && other.entityData.get(SLOTTED)).isEmpty();
+    }
+
+    private void standUpright() {
+        setOrientation(new Quaternionf().rotationY((float) Math.toRadians(-getYRot())));
+    }
+
+    private void placeInSlot(double above) {
+        height = above;
+        setPos(jukebox.getX() + 0.5, jukebox.getY() + 1 + above, jukebox.getZ() + 0.5);
+        setDeltaMovement(Vec3.ZERO);
+        standUpright();
+    }
+
+    /** Held over an empty slot it lines up, and goes down only as far as the hand pushes. */
+    @Override
+    protected void guide(ServerPlayer player) {
+        InteractionHand hand = isHeldBy(player, InteractionHand.OFF_HAND)
+            ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        // The real controller: the drawn hand stops on top of the jukebox, the push carries on.
+        Vec3 real = Hands.tracked(player, hand);
+        if (!entityData.get(GUIDED)) {
+            Vec3 middle = real.add(new Vec3(Hands.rotation(player, hand)
+                .transform(new Vector3f(heldGrip().offset()))));
+            BlockPos pos = BlockPos.containing(middle.x, middle.y - half() - 0.05, middle.z);
+            double above = middle.y - (pos.getY() + 1);
+            boolean over = level().getBlockState(pos).is(Blocks.JUKEBOX)
+                && Math.abs(middle.x - pos.getX() - 0.5) < 0.25 && Math.abs(middle.z - pos.getZ() - 0.5) < 0.25
+                && above > -0.05 && above < half() + 0.08;
+            if (!over) {
+                mustLeaveSlot = false;
+                return;
+            }
+            if (mustLeaveSlot || !getItem().has(DataComponents.JUKEBOX_PLAYABLE)
+                || !(level().getBlockEntity(pos) instanceof JukeboxBlockEntity box) || !box.getTheItem().isEmpty()
+                || taken(level(), pos, this)) {
+                return;
+            }
+            jukebox = pos;
+            handFrom = real.y;
+            heightFrom = Math.max(0, Math.min(half(), above));
+            Vector3f face = getOrientation().transform(new Vector3f(0, 0, 1));
+            if (face.x * face.x + face.z * face.z > 0.04f) setYRot((float) -Math.toDegrees(Math.atan2(face.x, face.z)));
+            entityData.set(GUIDED, true);
+        }
+        double wanted = heightFrom + real.y - handFrom;
+        boolean away = wanted > half() + 0.1
+            || Math.hypot(real.x - jukebox.getX() - 0.5, real.z - jukebox.getZ() - 0.5) > 0.5
+            || !(level().getBlockEntity(jukebox) instanceof JukeboxBlockEntity box) || !box.getTheItem().isEmpty();
+        if (away) {
+            entityData.set(GUIDED, false);
+            jukebox = null;
             return;
         }
-        Vec3 slot = new Vec3(jukebox.getX() + 0.5, jukebox.getY() + 1 + STANDS_AT, jukebox.getZ() + 0.5);
-        Quaternionf upright = new Quaternionf().rotationY((float) Math.toRadians(-getYRot()));
-        float done = Math.min(1f, ++slideTicks / (float) SLIDE_TICKS);
-        setPos(slideFrom.lerp(slot, done));
-        setOrientation(new Quaternionf(turnFrom).slerp(upright, done));
+        placeInSlot(Math.max(-half(), Math.min(half() + 0.02, wanted)));
+        if (height <= -half() * 0.8) goIn();
     }
 
-    /** Take the record back out of the jukebox. False if it is no longer there. */
-    private boolean pullOut() {
-        if (jukebox == null) return true;
-        if (!(level().getBlockEntity(jukebox) instanceof JukeboxBlockEntity box) || box.getTheItem().isEmpty()) {
-            discard();
+    /** Letting go of it part way leaves it standing in the slot. */
+    @Override
+    public void release() {
+        super.release();
+        if (entityData.get(GUIDED)) {
+            entityData.set(GUIDED, false);
+            entityData.set(SLOTTED, true);
+            pushers.clear();
+        }
+    }
+
+    /** All the way in: the jukebox takes it and plays. */
+    private void goIn() {
+        if (!(level().getBlockEntity(jukebox) instanceof JukeboxBlockEntity box) || !box.getTheItem().isEmpty()) return;
+        box.setTheItem(getItem().copy());
+        box.getPersistentData().putBoolean(BY_HAND, true);
+        box.setChanged();
+        discard();
+    }
+
+    /** Standing in the slot, part way out: a hand can push it the rest of the way. */
+    private void sitInSlot() {
+        if (!(level().getBlockEntity(jukebox) instanceof JukeboxBlockEntity box) || !box.getTheItem().isEmpty()) {
+            // The jukebox is gone, or was filled some other way: this one comes loose.
+            unslot();
+            return;
+        }
+        if (rising > 0) {
+            rising--;
+            placeInSlot(-half() * rising / RISE_TICKS);
+            return;
+        }
+        double top = jukebox.getY() + 1;
+        for (Player near : level().players()) {
+            if (!(near instanceof ServerPlayer player) || player.distanceToSqr(position()) > 16) continue;
+            for (InteractionHand hand : InteractionHand.values()) {
+                if (PhysicsEntity.inHand(player, hand) != null) continue;
+                Vec3 real = Hands.tracked(player, hand);
+                UUID key = new UUID(player.getUUID().getMostSignificantBits(),
+                    player.getUUID().getLeastSignificantBits() + hand.ordinal());
+                Double before = pushers.put(key, real.y);
+                boolean onIt = Math.hypot(real.x - getX(), real.z - getZ()) < 0.2
+                    && real.y < top + height + half() + 0.08 && real.y > top + height - 0.25;
+                if (before != null && onIt && real.y < before) {
+                    placeInSlot(Math.max(-half(), height - (before - real.y)));
+                    if (height <= -half() * 0.8) {
+                        goIn();
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    private void unslot() {
+        jukebox = null;
+        entityData.set(SLOTTED, false);
+        entityData.set(GUIDED, false);
+        wake();
+    }
+
+    /** Take it out of the slot, if it is in one. */
+    private void pullOut() {
+        if (jukebox == null) return;
+        unslot();
+        mustLeaveSlot = true;
+    }
+
+    /** Bring a jukebox's record back up, half out, to be taken. False if there is none to bring. */
+    public static boolean popOut(Level level, BlockPos pos, float yaw) {
+        if (level.isClientSide || !(level.getBlockEntity(pos) instanceof JukeboxBlockEntity box)
+            || !box.getTheItem().is(HandsOn.PLACEABLE) || taken(level, pos, null)) {
             return false;
         }
-        setItem(box.getTheItem().copy());
+        PlacedItem disc = new PlacedItem(HandsOn.PLACED_ITEM.get(), level);
+        disc.setItem(box.getTheItem().copy());
         box.setTheItem(ItemStack.EMPTY);
-        jukebox = null;
-        mustLeaveSlot = true;
-        entityData.set(SLOTTED, false);
-        wake();
+        box.getPersistentData().remove(BY_HAND);
+        disc.jukebox = pos.immutable();
+        disc.rising = RISE_TICKS;
+        disc.setYRot(yaw);
+        disc.entityData.set(SLOTTED, true);
+        disc.placeInSlot(-half());
+        level.addFreshEntity(disc);
         return true;
     }
 
@@ -169,7 +269,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public void grab(ServerPlayer player, InteractionHand hand, HeldGrip grip) {
-        if (!pullOut()) return;
+        pullOut();
         double distance = position().distanceTo(Hands.position(player, hand));
         if (grip != null && (isHeld() || distance <= 1)) hold(player, hand, grip);
         else if (isHeld() || distance <= TOUCHING) hold(player, hand, HeldGrip.byTheRim());
@@ -214,7 +314,8 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     }
 
     private void take(Player player, InteractionHand hand) {
-        if (isRemoved() || player.isSpectator() || !pullOut()) return;
+        if (isRemoved() || player.isSpectator()) return;
+        pullOut();
         ItemStack stack = getItem().copy();
         if (!Hands.give(player, hand, stack) && !player.getInventory().add(stack)) return;
         playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);
@@ -229,7 +330,10 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
-        if (jukebox != null) tag.put("Jukebox", NbtUtils.writeBlockPos(jukebox));
+        if (jukebox != null && entityData.get(SLOTTED)) {
+            tag.put("Jukebox", NbtUtils.writeBlockPos(jukebox));
+            tag.putDouble("Height", height);
+        }
         if (!getItem().isEmpty()) tag.put("Item", getItem().save(registryAccess()));
     }
 
@@ -238,11 +342,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         setItem(ItemStack.parseOptional(registryAccess(), tag.getCompound("Item")));
         super.readAdditionalSaveData(tag);
         jukebox = NbtUtils.readBlockPos(tag, "Jukebox").orElse(null);
-        slideTicks = SLIDE_TICKS;
-        if (jukebox != null) {
-            slideFrom = position();
-            turnFrom.set(getOrientation());
-        }
+        height = tag.getDouble("Height");
         entityData.set(SLOTTED, jukebox != null);
     }
 }
