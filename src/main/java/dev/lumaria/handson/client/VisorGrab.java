@@ -27,6 +27,7 @@ import org.vmstudio.visor.api.common.addon.VisorAddon;
 import org.vmstudio.visor.api.common.eventbus.listener.VREventHandler;
 import org.vmstudio.visor.api.common.eventbus.listener.VREventListener;
 import org.vmstudio.visor.api.common.player.VRPose;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -40,8 +41,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     /** Hands whose grip press we claimed, so their release is ours too. */
     private final Set<HandType> claimed = EnumSet.noneOf(HandType.class);
     private final Set<Grabbable> outlined = new java.util.HashSet<>();
-    /** The last few positions of each hand, to know how hard it threw. */
+    /** The last few positions and angles of each hand, to know how it was moving when it let go. */
     private final Map<HandType, Deque<Vec3>> trail = new EnumMap<>(HandType.class);
+    private final Map<HandType, Deque<Quaternionf>> angles = new EnumMap<>(HandType.class);
 
     static void register() {
         VisorAPI.registerAddon(new VisorGrab());
@@ -93,7 +95,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         } else if (claimed.remove(hand)) {
             event.setCanceled(true);
             // Opening the grip lets go of whatever we were holding, at the speed the hand had.
-            PacketDistributor.sendToServer(new Grip(offhand, Grip.LET_GO, speed(hand)));
+            PacketDistributor.sendToServer(new Grip(offhand, Grip.LET_GO, speed(hand), spin(hand)));
         }
     }
 
@@ -101,6 +103,18 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         Deque<Vec3> points = trail.get(hand);
         if (points == null || points.size() < 2) return new Vector3f();
         return points.getLast().subtract(points.getFirst()).scale(1.0 / (points.size() - 1)).toVector3f();
+    }
+
+    private Vector3f spin(HandType hand) {
+        Deque<Quaternionf> turns = angles.get(hand);
+        if (turns == null || turns.size() < 2) return new Vector3f();
+        Quaternionf change = new Quaternionf(turns.getLast()).mul(new Quaternionf(turns.getFirst()).conjugate());
+        if (change.w < 0) change.set(-change.x, -change.y, -change.z, -change.w);
+        Vector3f axis = new Vector3f(change.x, change.y, change.z);
+        float length = axis.length();
+        if (length < 1.0e-4f) return new Vector3f();
+        float angle = 2f * (float) Math.atan2(length, change.w);
+        return axis.mul(angle / length / (turns.size() - 1));
     }
 
     /** What a hand would grab: something it is touching, else what it points at. */
@@ -143,12 +157,16 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         if (player == null || local == null || local.getPoseData() == null
             || (state != VRStateMode.ACTIVE && state != VRStateMode.FOCUSED)) {
             trail.clear();
+            angles.clear();
             return;
         }
         for (HandType type : HandType.values()) {
             Deque<Vec3> points = trail.computeIfAbsent(type, key -> new ArrayDeque<>());
             points.addLast(local.getPoseData().getHand(type).getPositionVec3());
             if (points.size() > 4) points.removeFirst();
+            Deque<Quaternionf> turns = angles.computeIfAbsent(type, key -> new ArrayDeque<>());
+            turns.addLast(local.getPoseData().getHand(type).getRotation().getNormalizedRotation(new Quaternionf()));
+            if (turns.size() > 4) turns.removeFirst();
             if (target(player, type) instanceof Grabbable item) {
                 item.setHighlighted(true);
                 outlined.add(item);

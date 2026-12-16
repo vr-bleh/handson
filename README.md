@@ -4,14 +4,15 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.3.0)
+## Now (0.4.0)
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
-- Discs have physics: they fall, bounce, slide to a stop and tumble in the air, and you can throw them.
+- Discs have physics: they fall, bounce, slide to a stop, drop off edges and can be thrown. They leave the hand at its angle
+  and with its twist, and lie flat where they land. In VR, hitting a disc does not take it (a throw would).
 - **VR grab:** reach for a disc, or point at one up to 3 blocks away, with an empty hand; it gets an outline. Squeeze
   grip to take it: up close it is in your hand at once, from further it flies over (keep squeezing). Open your grip
   to let go. Grip still opens Visor's hotbar otherwise.
 - A disc already in your hand (from the hotbar): squeeze and open the grip to put it down.
-- Use or hit a placed disc to take it back. Flat screen: sneak and drop to place one.
+- Use a placed disc to take it back (on a flat screen, hitting works too). Flat screen: sneak and drop to place one.
 - Which items do this: the tag `handson:placeable` (music discs for now).
 
 ## Using the grabbing and physics in another mod (for the menu)
@@ -25,6 +26,7 @@ Not yet reviewed line by line.
   instead of fall, or are held without becoming an item.
 
 ## Next
+0. Far grab should feel more like Bonelab (currently it just flies over).
 1. Slot a disc into a jukebox by hand, and pull it back out. Walking into a jukebox steps you up onto it
    (Visor's `walk_up` setting), which makes it hard to reach; handle that here.
 2. Hold things that are not items.

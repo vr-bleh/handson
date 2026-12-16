@@ -67,6 +67,7 @@ public class HandsOn {
         PlacedItem placed = new PlacedItem(PLACED_ITEM.get(), player.level());
         placed.setItem(stack.copy());
         placed.moveTo(spot.x, spot.y, spot.z, player.getYRot(), 0f);
+        placed.layFlat();
         player.level().addFreshEntity(placed);
         return placed;
     }

@@ -80,8 +80,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        // Only a player can knock it loose, so explosions and fire leave it alone.
-        if (!(source.getDirectEntity() instanceof Player player) || isRemoved()) return false;
+        // Only a player can knock it loose, so explosions and fire leave it alone. In VR the swing of a
+        // throw would count as a hit, so there the grip and the use button are the only ways.
+        if (!(source.getDirectEntity() instanceof Player player) || isRemoved() || Hands.isVR(player)) return false;
         if (!level().isClientSide) take(player, InteractionHand.MAIN_HAND);
         return true;
     }
@@ -111,5 +112,6 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         setItem(ItemStack.parseOptional(registryAccess(), tag.getCompound("Item")));
+        layFlat();
     }
 }

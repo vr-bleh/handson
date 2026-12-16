@@ -130,7 +130,8 @@ public class PlacingTests {
     public static void thrownItemTravelsBouncesAndStops(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
-        new Grip(false, Grip.LET_GO, new org.joml.Vector3f(0.15f, 0.25f, 0f)).apply(player);
+        new Grip(false, Grip.LET_GO, new org.joml.Vector3f(0.15f, 0.25f, 0f),
+            new org.joml.Vector3f()).apply(player);
         helper.assertTrue(player.getMainHandItem().isEmpty(), "still held");
         List<PlacedItem> thrown = helper.getLevel().getEntitiesOfClass(PlacedItem.class, player.getBoundingBox().inflate(4));
         helper.assertTrue(thrown.size() == 1, "nothing was thrown");
@@ -148,6 +149,31 @@ public class PlacingTests {
             helper.assertTrue(bounced[0], "did not bounce");
             helper.assertTrue(placed.onGround() && !placed.isAirborne() && placed.getDeltaMovement().horizontalDistance() < 0.01,
                 "still moving");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void slidesOffAnEdgeInsteadOfFloating(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(new BlockPos(2, 2, 2), Blocks.STONE);
+        // Just past the block's side: its box still catches the top, its middle does not.
+        PlacedItem placed = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(3.1, 3.2, 2.5));
+        placed.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+        double floorTop = helper.absolutePos(new BlockPos(2, 2, 2)).getY();
+        helper.runAtTickTime(60, () -> {
+            helper.assertTrue(Math.abs(placed.getY() - floorTop) < 0.01, "still up there: " + (placed.getY() - floorTop));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void landsFlatAfterTumbling(GameTestHelper helper) {
+        PlacedItem placed = spawn(helper);
+        placed.setTumble(new org.joml.Quaternionf().rotationXYZ(0.3f, 1.1f, 0.2f), new org.joml.Vector3f(0.5f, 0.1f, 0.3f));
+        helper.runAtTickTime(60, () -> {
+            org.joml.Vector3f face = placed.getOrientation().transform(new org.joml.Vector3f(0, 0, 1));
+            helper.assertTrue(Math.abs(face.y) > 0.99f, "not lying flat: " + face.y);
             helper.succeed();
         });
     }

@@ -3,6 +3,7 @@ package dev.lumaria.handson;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
 import org.vmstudio.visor.api.VisorAPI;
 import org.vmstudio.visor.api.common.HandType;
 import org.vmstudio.visor.api.common.player.VRPlayer;
@@ -12,6 +13,18 @@ final class VisorHands {
     private VisorHands() {}
 
     /** Where the player's active hand is, or null if they are not in VR. */
+    static boolean isVR(ServerPlayer player) {
+        return VisorAPI.server().getVRPlayer(player) != null;
+    }
+
+    /** How the hand is turned, or null if the player is not in VR. */
+    static Quaternionf handRotation(ServerPlayer player, InteractionHand which) {
+        VRPlayer vr = VisorAPI.server().getVRPlayer(player);
+        if (vr == null || vr.getPoseData() == null) return null;
+        HandType type = which == InteractionHand.MAIN_HAND ? HandType.MAIN : HandType.OFFHAND;
+        return vr.getPoseData().getHand(type).getRotation().getNormalizedRotation(new Quaternionf());
+    }
+
     static Vec3 activeHandPosition(ServerPlayer player) {
         VRPlayer vr = VisorAPI.server().getVRPlayer(player);
         return vr == null ? null : position(player, vr, vr.getActiveHand());
