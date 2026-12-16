@@ -1,6 +1,7 @@
 package dev.lumaria.handson;
 
 import dev.lumaria.handson.api.Grabbable;
+import dev.lumaria.handson.api.HeldGrip;
 import dev.lumaria.handson.api.PhysicsEntity;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -57,7 +58,12 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public void grab(ServerPlayer player, InteractionHand hand) {
-        if (getBoundingBox().getCenter().distanceTo(Hands.position(player, hand)) <= TOUCHING) take(player, hand);
+        grab(player, hand, null);
+    }
+
+    @Override
+    public void grab(ServerPlayer player, InteractionHand hand, HeldGrip grip) {
+        if (position().distanceTo(Hands.position(player, hand)) <= TOUCHING) take(player, hand, grip);
         else pullTo(player, hand);
     }
 
@@ -88,9 +94,14 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     }
 
     private void take(Player player, InteractionHand hand) {
+        take(player, hand, null);
+    }
+
+    private void take(Player player, InteractionHand hand, HeldGrip grip) {
         if (isRemoved() || player.isSpectator()) return;
         ItemStack stack = getItem().copy();
         if (player.getItemInHand(hand).isEmpty()) {
+            if (grip != null) stack.set(HandsOn.GRIP.get(), grip);
             player.setItemInHand(hand, stack);
         } else if (!player.getInventory().add(stack)) {
             return;

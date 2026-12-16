@@ -1,5 +1,10 @@
 package dev.lumaria.handson;
 
+import dev.lumaria.handson.api.DiscBody;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
@@ -12,6 +17,16 @@ public final class Hands {
 
     public static boolean isVR(Player player) {
         return ModList.get().isLoaded("visor") && player instanceof ServerPlayer server && VisorHands.isVR(server);
+    }
+
+    /** The VR hands close enough to touch something, as balls. Only call this when Visor is there. */
+    public static List<DiscBody.Ball> near(ServerLevel level, Vec3 at, UUID except) {
+        List<DiscBody.Ball> balls = new ArrayList<>();
+        for (ServerPlayer player : level.players()) {
+            if (player.getUUID().equals(except) || player.isSpectator() || player.distanceToSqr(at) > 16) continue;
+            VisorHands.addBalls(player, at, balls);
+        }
+        return balls;
     }
 
     /** The tracked hand in VR, otherwise a spot just in front of the chest. */

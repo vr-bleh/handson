@@ -4,6 +4,10 @@ import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
 import dev.lumaria.handson.PlacedItem;
 import java.util.List;
+import java.util.Optional;
+import dev.lumaria.handson.api.DiscBody;
+import dev.lumaria.handson.api.HeldGrip;
+import org.joml.Vector3d;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import net.minecraft.core.BlockPos;
@@ -268,6 +272,63 @@ public class PlacingTests {
         new Grip(false, Grip.LET_GO).apply(player);
         helper.assertTrue(!placed.isRemoved(), "grabbed with a full hand");
         helper.assertTrue(player.getMainHandItem().is(Items.DIRT), "let go of an ordinary item");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aSwipedHandKnocksItAway(GameTestHelper helper) {
+        PlacedItem placed = setDown(helper, 1.5, 0.05, lying());
+        double floor = floorTop(helper);
+        double[] start = {0};
+        helper.runAtTickTime(20, () -> start[0] = placed.getX());
+        // A hand sweeping past in +x, at the height of the disc.
+        for (int tick = 0; tick < 5; tick++) {
+            double along = -0.35 + tick * 0.15;
+            helper.runAtTickTime(21 + tick, () -> placed.touch(new DiscBody.Ball(
+                new Vector3d(start[0] + along, floor + 0.03, placed.getZ()), 0.06, new Vector3d(0.15, 0, 0))));
+        }
+        helper.runAtTickTime(70, () -> {
+            helper.assertTrue(placed.getX() - start[0] > 0.3, "barely moved: " + (placed.getX() - start[0]));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void restsOnAHandAndFallsWhenItGoes(GameTestHelper helper) {
+        PlacedItem placed = setDown(helper, 2.5, 1.2, lying());
+        double floor = floorTop(helper);
+        double x = placed.getX(), z = placed.getZ();
+        boolean[] held = {true};
+        helper.onEachTick(() -> {
+            if (held[0]) placed.touch(new DiscBody.Ball(new Vector3d(x, floor + 1.1, z), 0.06, new Vector3d()));
+        });
+        helper.runAtTickTime(40, () -> {
+            helper.assertTrue(placed.getY() > floor + 1.1, "fell through the hand: " + (placed.getY() - floor));
+            held[0] = false;
+        });
+        helper.runAtTickTime(80, () -> {
+            helper.assertTrue(placed.getY() < floor + 0.3, "hung in the air");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void keepsTheSpotItWasGrabbedBy(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem placed = spawn(helper);
+        Vec3 hand = dev.lumaria.handson.Hands.position(player, InteractionHand.MAIN_HAND);
+        placed.setPos(hand.x, hand.y, hand.z);
+        Quaternionf turn = new Quaternionf().rotationZ(0.4f);
+        new Grip(false, placed.getId(), new Vector3f(), new Vector3f(), Optional.of(new Vec3(0.1, 0.02, -0.05)), turn)
+            .apply(player);
+        HeldGrip grip = player.getMainHandItem().get(HandsOn.GRIP.get());
+        helper.assertTrue(grip != null && Math.abs(grip.offset().x - 0.1f) < 0.001, "grip not kept: " + grip);
+        Vec3 seen = player.getEyePosition().add(0.4, -0.2, 0);
+        new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(seen), turn).apply(player);
+        List<PlacedItem> out = helper.getLevel().getEntitiesOfClass(PlacedItem.class, player.getBoundingBox().inflate(3),
+            item -> !item.isRemoved());
+        helper.assertTrue(out.size() == 1 && out.get(0).position().distanceTo(seen) < 0.001, "not where it was seen");
+        helper.assertTrue(out.get(0).getItem().get(HandsOn.GRIP.get()) == null, "grip left on a lying disc");
         helper.succeed();
     }
 }

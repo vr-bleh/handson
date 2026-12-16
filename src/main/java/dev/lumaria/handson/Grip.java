@@ -1,7 +1,9 @@
 package dev.lumaria.handson;
 
 import dev.lumaria.handson.api.Grabbable;
+import dev.lumaria.handson.api.HeldGrip;
 import io.netty.buffer.ByteBuf;
+import java.util.Optional;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -18,22 +20,49 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * What a hand's grip did: closed on something, or opened. When it opens, the velocity is how
- * fast the hand was moving, in blocks per tick, and spin how fast it was twisting, in radians per tick.
+ * What a hand's grip did: closed on something, or opened. Both carry what the player's own
+ * screen showed, so nothing jumps. Closing: {@code at} and {@code turn} are the grip, seen from
+ * the hand, when it was touching. Opening: they are where the held object was in the world, and
+ * velocity (blocks per tick) and spin (radians per tick) are how the hand was moving.
  */
-public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin) implements CustomPacketPayload {
+public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin, Optional<Vec3> at, Quaternionf turn)
+    implements CustomPacketPayload {
     /** Used as the target when the grip opens. */
     public static final int LET_GO = -1;
     private static final double FASTEST_THROW = 1.5;
     private static final float FASTEST_SPIN = 1.2f;
 
     public static final Type<Grip> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "grip"));
-    public static final StreamCodec<ByteBuf, Grip> CODEC = StreamCodec.composite(
-        ByteBufCodecs.BOOL, Grip::offhand, ByteBufCodecs.INT, Grip::target, ByteBufCodecs.VECTOR3F, Grip::velocity,
-        ByteBufCodecs.VECTOR3F, Grip::spin, Grip::new);
+    public static final StreamCodec<ByteBuf, Grip> CODEC = StreamCodec.of(Grip::write, Grip::read);
+
+    private static void write(ByteBuf buffer, Grip grip) {
+        buffer.writeBoolean(grip.offhand);
+        buffer.writeInt(grip.target);
+        ByteBufCodecs.VECTOR3F.encode(buffer, grip.velocity);
+        ByteBufCodecs.VECTOR3F.encode(buffer, grip.spin);
+        buffer.writeBoolean(grip.at.isPresent());
+        grip.at.ifPresent(at -> {
+            buffer.writeDouble(at.x);
+            buffer.writeDouble(at.y);
+            buffer.writeDouble(at.z);
+        });
+        ByteBufCodecs.QUATERNIONF.encode(buffer, grip.turn);
+    }
+
+    private static Grip read(ByteBuf buffer) {
+        return new Grip(buffer.readBoolean(), buffer.readInt(), ByteBufCodecs.VECTOR3F.decode(buffer),
+            ByteBufCodecs.VECTOR3F.decode(buffer),
+            buffer.readBoolean() ? Optional.of(new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()))
+                : Optional.empty(),
+            ByteBufCodecs.QUATERNIONF.decode(buffer));
+    }
 
     public Grip(boolean offhand, int target) {
         this(offhand, target, new Vector3f(), new Vector3f());
+    }
+
+    public Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin) {
+        this(offhand, target, velocity, spin, Optional.empty(), new Quaternionf());
     }
 
     @Override
@@ -43,7 +72,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
     static void register(RegisterPayloadHandlersEvent event) {
         // Optional, so a server without the mod can still be joined.
-        event.registrar("3").optional().playToServer(TYPE, CODEC, (grip, context) -> {
+        event.registrar("4").optional().playToServer(TYPE, CODEC, (grip, context) -> {
             if (context.player() instanceof ServerPlayer player) grip.apply(player);
         });
     }
@@ -56,7 +85,10 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             Entity entity = player.level().getEntity(target);
             if (entity instanceof Grabbable grabbable && grabbable.canGrab(player, hand)
                 && entity.distanceToSqr(player.getEyePosition()) <= 36) {
-                grabbable.grab(player, hand);
+                // Keep the grip within a hand's reach of the object's middle.
+                HeldGrip held = at.filter(offset -> offset.length() < 0.5 && turn.isFinite())
+                    .map(offset -> new HeldGrip(offset.toVector3f(), new Quaternionf(turn).normalize())).orElse(null);
+                grabbable.grab(player, hand, held);
             }
             return;
         }
@@ -66,29 +98,39 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         }
         ItemStack held = player.getItemInHand(hand);
         if (!held.is(HandsOn.PLACEABLE)) return;
-        Vec3 spot = ModList.get().isLoaded("visor") ? VisorHands.handPosition(player, hand) : null;
-        // It appears where it was seen in the hand: out in front, held by the rim.
-        Quaternionf turned = ModList.get().isLoaded("visor") ? VisorHands.handRotation(player, hand) : null;
-        if (spot != null && turned != null) {
-            spot = spot.add(new Vec3(turned.transform(new Vector3f(0, 0, -HandsOn.HELD_AT_RIM))));
+        HeldGrip grip = held.getOrDefault(HandsOn.GRIP.get(), HeldGrip.byTheRim());
+
+        // Where it appears: where the player saw it, else worked out from the hand here.
+        Vec3 spot = null;
+        Quaternionf turned = null;
+        if (at.isPresent() && turn.isFinite() && at.get().distanceToSqr(player.getEyePosition()) <= 9) {
+            spot = at.get();
+            turned = new Quaternionf(turn).normalize();
+        } else if (ModList.get().isLoaded("visor")) {
+            Vec3 tracked = VisorHands.handPosition(player, hand);
+            Quaternionf handTurn = VisorHands.handRotation(player, hand);
+            if (tracked != null && handTurn != null) {
+                spot = tracked.add(new Vec3(handTurn.transform(new Vector3f(grip.offset()))));
+                turned = handTurn.mul(grip.turn());
+            }
         }
         PlacedItem placed = HandsOn.place(player, held.split(1), spot != null ? spot : HandsOn.lookedAt(player).add(0, 0.03, 0));
+        placed.justReleasedBy(player);
+
         Vec3 throwing = new Vec3(velocity);
         if (!Double.isFinite(throwing.lengthSqr()) || !spin.isFinite()) return;
         double speed = throwing.length();
         if (speed > FASTEST_THROW) throwing = throwing.scale(FASTEST_THROW / speed);
         placed.setDeltaMovement(throwing);
 
-        // It leaves the hand turned the way the hand is, keeping the hand's twist. A real throw also
-        // tumbles forward; a gentle drop does not.
-        turned = turned != null ? turned.rotateY((float) (Math.PI / 2)) : placed.getOrientation();
+        // It keeps the hand's twist. A real throw also tumbles forward; a gentle drop does not.
         Vector3f turning = new Vector3f(spin);
         if (speed > 0.25) {
             Vector3f across = new Vector3f(0, 1, 0).cross(throwing.toVector3f());
             if (across.lengthSquared() > 1.0e-6f) turning.add(across.normalize((float) Math.min(speed, 1.0) * 0.6f));
         }
         if (turning.length() > FASTEST_SPIN) turning.normalize(FASTEST_SPIN);
-        placed.setTumble(turned, turning);
+        placed.setTumble(turned != null ? turned : placed.getOrientation(), turning);
         placed.standIfNearlyUpright();
     }
 }

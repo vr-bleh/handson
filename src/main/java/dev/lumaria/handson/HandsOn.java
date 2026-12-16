@@ -1,5 +1,7 @@
 package dev.lumaria.handson;
 
+import dev.lumaria.handson.api.HeldGrip;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -34,6 +36,13 @@ public class HandsOn {
 
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
 
+    public static final DeferredRegister.DataComponents COMPONENTS =
+        DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, MODID);
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<HeldGrip>> GRIP =
+        COMPONENTS.registerComponentType("grip",
+            type -> type.persistent(HeldGrip.CODEC).networkSynchronized(HeldGrip.STREAM_CODEC));
+
     public static final DeferredHolder<EntityType<?>, EntityType<PlacedItem>> PLACED_ITEM = ENTITIES.register("placed_item",
         () -> EntityType.Builder.<PlacedItem>of(PlacedItem::new, MobCategory.MISC)
             .sized(0.4f, 0.125f).clientTrackingRange(8).updateInterval(1)
@@ -41,6 +50,7 @@ public class HandsOn {
 
     public HandsOn(IEventBus modBus) {
         ENTITIES.register(modBus);
+        COMPONENTS.register(modBus);
         modBus.addListener(Grip::register);
         NeoForge.EVENT_BUS.addListener(HandsOn::onToss);
     }
@@ -71,7 +81,9 @@ public class HandsOn {
 
     static PlacedItem place(ServerPlayer player, ItemStack stack, Vec3 spot) {
         PlacedItem placed = new PlacedItem(PLACED_ITEM.get(), player.level());
-        placed.setItem(stack.copy());
+        ItemStack lying = stack.copy();
+        lying.remove(GRIP.get());
+        placed.setItem(lying);
         placed.moveTo(spot.x, spot.y, spot.z, player.getYRot(), 0f);
         placed.layFlat();
         player.level().addFreshEntity(placed);

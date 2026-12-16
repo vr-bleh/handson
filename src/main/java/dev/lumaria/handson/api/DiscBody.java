@@ -16,6 +16,9 @@ public final class DiscBody {
         AABB at(double x, double y, double z);
     }
 
+    /** Something round that moves on its own and shoves the plate, such as a hand. */
+    public record Ball(Vector3d centre, double radius, Vector3d velocity) {}
+
     public static final double GRAVITY = 0.03;
     private static final double FRICTION = 0.5;
     private static final double BOUNCE = 0.3;
@@ -66,13 +69,20 @@ public final class DiscBody {
 
     private static final class Contact {
         Vector3d arm, normal, friction = new Vector3d();
+        /** How fast the thing touched is itself moving. */
+        Vector3d moving = new Vector3d();
         double depth, target, push;
     }
 
     /** Move on by one tick. */
     public void step(Solids solids, double gravity) {
+        step(solids, gravity, List.of());
+    }
+
+    public void step(Solids solids, double gravity, List<Ball> balls) {
         touching = false;
         double reach = velocity.length() + spin.length() * halfWidth + gravity;
+        for (Ball ball : balls) reach = Math.max(reach, ball.velocity().length());
         int slices = (int) Math.max(8, Math.min(48, Math.ceil(reach / 0.02)));
         double dt = 1.0 / slices;
         Vector3d[] previous = new Vector3d[points.length];
@@ -85,7 +95,9 @@ public final class DiscBody {
                 Vector3d axis = new Vector3d(spin).normalize();
                 orientation.premul(new Quaterniond().fromAxisAngleRad(axis.x, axis.y, axis.z, turn)).normalize();
             }
-            collide(solids, previous);
+            // Balls are where they were at this moment of the tick, so a fast swipe does not skip past.
+            double behind = 1 - (slice + 1) * dt;
+            collide(solids, previous, balls, behind);
         }
         velocity.mul(0.99);
         spin.mul(touching ? 0.96 : 0.99);
@@ -95,7 +107,19 @@ public final class DiscBody {
         return orientation.transform(local, new Vector3d()).add(position);
     }
 
-    private void collide(Solids solids, Vector3d[] previous) {
+    /** The point of the plate closest to a point in the world. */
+    public Vector3d nearest(Vector3d to) {
+        Vector3d local = orientation.transformInverse(to.sub(position, new Vector3d()));
+        double out = Math.sqrt(Math.pow(local.x / halfWidth, 2) + Math.pow(local.y / halfHeight, 2));
+        if (out > 1) {
+            local.x /= out;
+            local.y /= out;
+        }
+        local.z = Math.max(-halfThickness, Math.min(halfThickness, local.z));
+        return world(local);
+    }
+
+    private void collide(Solids solids, Vector3d[] previous, List<Ball> balls, double behind) {
         List<Contact> contacts = new ArrayList<>();
         for (int i = 0; i < points.length; i++) {
             Vector3d point = world(points[i]);
@@ -105,6 +129,24 @@ public final class DiscBody {
             contact.arm = point.sub(position, new Vector3d());
             double closing = speedAt(contact.arm).dot(contact.normal);
             contact.target = closing < -BOUNCE_FROM ? -BOUNCE * closing : 0;
+            contacts.add(contact);
+        }
+        for (Ball ball : balls) {
+            Vector3d centre = new Vector3d(ball.centre()).fma(-behind, ball.velocity());
+            Vector3d point = nearest(centre);
+            double distance = point.distance(centre);
+            if (distance >= ball.radius()) continue;
+            Contact contact = new Contact();
+            if (distance > 1.0e-6) {
+                contact.normal = point.sub(centre, new Vector3d()).div(distance);
+            } else {
+                contact.normal = orientation.transform(new Vector3d(0, 0, 1));
+                if (contact.normal.dot(position.sub(centre, new Vector3d())) < 0) contact.normal.negate();
+            }
+            contact.depth = Math.min(ball.radius() - distance, 0.05);
+            contact.arm = point.sub(position, new Vector3d());
+            contact.moving = ball.velocity();
+            contact.target = ball.velocity().dot(contact.normal);
             contacts.add(contact);
         }
         if (contacts.isEmpty()) return;
@@ -118,7 +160,7 @@ public final class DiscBody {
                 impulse(c.arm, new Vector3d(c.normal).mul(push - c.push));
                 c.push = push;
                 // And drag against sliding, no harder than it is pressed.
-                Vector3d sliding = speedAt(c.arm);
+                Vector3d sliding = speedAt(c.arm).sub(c.moving);
                 sliding.fma(-sliding.dot(c.normal), c.normal);
                 double slide = sliding.length();
                 if (slide < 1.0e-9) continue;

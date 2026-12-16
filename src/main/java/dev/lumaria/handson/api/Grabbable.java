@@ -15,6 +15,11 @@ public interface Grabbable {
     /** Server: the grip closed on it, either touching it or pointing at it from a distance. */
     void grab(ServerPlayer player, InteractionHand hand);
 
+    /** The same, with where it was taken hold of; {@code grip} is null for a grab from a distance. */
+    default void grab(ServerPlayer player, InteractionHand hand, HeldGrip grip) {
+        grab(player, hand);
+    }
+
     /** Server: that grip opened again while this had not reached the hand yet. */
     default void letGo(ServerPlayer player, InteractionHand hand) {}
 

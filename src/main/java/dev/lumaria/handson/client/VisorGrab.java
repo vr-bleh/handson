@@ -3,17 +3,21 @@ package dev.lumaria.handson.client;
 import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
 import dev.lumaria.handson.api.Grabbable;
+import dev.lumaria.handson.api.HeldGrip;
+import dev.lumaria.handson.api.PhysicsEntity;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -91,13 +95,46 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                 if (item == null) return;
                 claimed.add(hand);
                 event.setCanceled(true);
-                PacketDistributor.sendToServer(new Grip(offhand, item.getId()));
+                PacketDistributor.sendToServer(closing(offhand, hand, item));
             }
         } else if (claimed.remove(hand)) {
             event.setCanceled(true);
             // Opening the grip lets go of whatever we were holding, at the speed the hand had.
-            PacketDistributor.sendToServer(new Grip(offhand, Grip.LET_GO, speed(hand), spin(hand)));
+            PacketDistributor.sendToServer(opening(offhand, hand, player.getItemInHand(mcHand)));
         }
+    }
+
+    /** Within this of its surface, a hand takes it where it is instead of by the usual grip. */
+    private static final double IN_HAND = 0.25;
+
+    /** The grab, with the grip exactly as it looks: the touched spot comes to the hand. */
+    private Grip closing(boolean offhand, HandType type, Entity item) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (local == null || local.getPoseData() == null || !(item instanceof PhysicsEntity thing)) {
+            return new Grip(offhand, item.getId());
+        }
+        VRPose pose = local.getPoseData().getHand(type);
+        Vec3 hand = pose.getPositionVec3();
+        Vec3 touched = thing.nearestPoint(hand, 1f);
+        if (touched.distanceTo(hand) > IN_HAND) return new Grip(offhand, item.getId());
+        Vec3 middle = thing.position().subtract(touched);
+        HeldGrip grip = HeldGrip.from(middle.toVector3f(), thing.getOrientation(1f),
+            pose.getRotation().getNormalizedRotation(new Quaternionf()));
+        return new Grip(offhand, item.getId(), new Vector3f(), new Vector3f(),
+            Optional.of(new Vec3(grip.offset())), grip.turn());
+    }
+
+    /** Letting go: where the held object is on this screen, and how the hand was moving. */
+    private Grip opening(boolean offhand, HandType type, ItemStack held) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (local == null || local.getPoseData() == null) {
+            return new Grip(offhand, Grip.LET_GO, speed(type), spin(type));
+        }
+        VRPose pose = local.getPoseData().getHand(type);
+        Quaternionf hand = pose.getRotation().getNormalizedRotation(new Quaternionf());
+        HeldGrip grip = held.getOrDefault(HandsOn.GRIP.get(), HeldGrip.byTheRim());
+        Vec3 at = pose.getPositionVec3().add(new Vec3(hand.transform(new Vector3f(grip.offset()))));
+        return new Grip(offhand, Grip.LET_GO, speed(type), spin(type), Optional.of(at), hand.mul(grip.turn()));
     }
 
     private Vector3f speed(HandType hand) {

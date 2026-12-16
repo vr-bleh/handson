@@ -3,6 +3,7 @@ package dev.lumaria.handson.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.lumaria.handson.HandsOn;
+import dev.lumaria.handson.api.HeldGrip;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.HumanoidArm;
@@ -16,8 +17,8 @@ import org.vmstudio.visor.api.common.addon.VisorAddon;
 import org.vmstudio.visor.api.common.addon.component.ComponentPriority;
 
 /**
- * Draws a held placeable item the same size as one lying in the world, gripped by its rim,
- * in place of Visor's small third-person item.
+ * Draws a held placeable item the same size as one lying in the world, where the hand took
+ * hold of it, in place of Visor's small third-person item.
  */
 final class HeldDiscPose extends VRHandItemPose {
     HeldDiscPose(VisorAddon owner) {
@@ -60,9 +61,10 @@ final class HeldDiscPose extends VRHandItemPose {
         visor.translate(0f, 0.125f, 0.625f);
         pose.mulPose(visor.last().pose().invert(new Matrix4f()));
 
-        // The same turn, size and centring as a placed one, held by the rim.
-        pose.mulPose(Axis.YP.rotationDegrees(90));
-        pose.translate(HandsOn.HELD_AT_RIM, 0f, 0f);
+        // Where it was grabbed, or by the rim.
+        HeldGrip grip = stack.getOrDefault(HandsOn.GRIP.get(), HeldGrip.byTheRim());
+        pose.translate(grip.offset().x, grip.offset().y, grip.offset().z);
+        pose.mulPose(grip.turn());
         pose.scale(HandsOn.DISC_SIZE, HandsOn.DISC_SIZE, HandsOn.DISC_SIZE);
         pose.translate(-1f / 32f, 0f, 0f);
         pose.mulPose(Axis.YP.rotationDegrees(180));

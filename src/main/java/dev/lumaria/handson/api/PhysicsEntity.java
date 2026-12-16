@@ -2,7 +2,9 @@ package dev.lumaria.handson.api;
 
 import dev.lumaria.handson.Hands;
 import dev.lumaria.handson.HandsOn;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -10,7 +12,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.fml.ModList;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -19,6 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -47,6 +52,11 @@ public abstract class PhysicsEntity extends Entity {
         HandsOn.DISC_SIZE * 15 / 32, HandsOn.DISC_SIZE * 10 / 32, HandsOn.DISC_SIZE * 0.04);
     private int stillTicks;
     private boolean asleep;
+    /** Extra things pushing it this tick only. */
+    private final List<DiscBody.Ball> touches = new ArrayList<>();
+    /** Hands that just let go of it do not knock it for a few ticks. */
+    private UUID releasedBy;
+    private int releasedTicks;
     /** The blocks it was resting against, to wake up when they change. */
     private final Map<BlockPos, BlockState> restingOn = new HashMap<>();
     private final Quaternionf shownBefore = new Quaternionf();
@@ -84,6 +94,41 @@ public abstract class PhysicsEntity extends Entity {
         }
     }
 
+    /** Shove it with something round for one tick. Players' VR hands do this by themselves. */
+    public void touch(DiscBody.Ball ball) {
+        touches.add(ball);
+    }
+
+    /** Stop this player's hands bumping it for a moment, as when they have just let go. */
+    public void justReleasedBy(ServerPlayer player) {
+        releasedBy = player.getUUID();
+        releasedTicks = 8;
+    }
+
+    /** The point of its surface closest to somewhere. */
+    public Vec3 nearestPoint(Vec3 to, float partialTick) {
+        DiscBody shape = new DiscBody(body.halfWidth, body.halfHeight, body.halfThickness);
+        shape.position.set(getX(), getY(), getZ());
+        shape.orientation.set(level().isClientSide ? getOrientation(partialTick) : getOrientation()).normalize();
+        Vector3d point = shape.nearest(new Vector3d(to.x, to.y, to.z));
+        return new Vec3(point.x, point.y, point.z);
+    }
+
+    private List<DiscBody.Ball> balls() {
+        List<DiscBody.Ball> balls = new ArrayList<>(touches);
+        touches.clear();
+        if (releasedTicks > 0) releasedTicks--;
+        if (puller == null && ModList.get().isLoaded("visor")) {
+            balls.addAll(Hands.near((ServerLevel) level(), position(), releasedTicks > 0 ? releasedBy : null));
+        }
+        return balls;
+    }
+
+    private boolean reaches(DiscBody.Ball ball) {
+        Vec3 centre = new Vec3(ball.centre().x, ball.centre().y, ball.centre().z);
+        return nearestPoint(centre, 1f).distanceTo(centre) < ball.radius() + ball.velocity().length();
+    }
+
     public void wake() {
         asleep = false;
         stillTicks = 0;
@@ -104,6 +149,8 @@ public abstract class PhysicsEntity extends Entity {
 
     /** Client: the orientation between the last two ticks, for drawing. */
     public Quaternionf getOrientation(float partialTick) {
+        // It can be drawn before its first tick, when nothing has been remembered yet.
+        if (tickCount == 0) return getOrientation();
         return new Quaternionf(shownBefore).slerp(shown, partialTick);
     }
 
@@ -131,6 +178,7 @@ public abstract class PhysicsEntity extends Entity {
     public void tick() {
         super.tick();
         if (level().isClientSide) {
+            touches.clear();
             shownBefore.set(shown);
             shown.set(entityData.get(ORIENTATION));
             if (tickCount <= 1) shownBefore.set(shown);
@@ -141,15 +189,17 @@ public abstract class PhysicsEntity extends Entity {
             }
             return;
         }
+        List<DiscBody.Ball> balls = balls();
+        boolean touched = balls.stream().anyMatch(this::reaches);
         if (asleep) {
-            if (getDeltaMovement().lengthSqr() == 0 && !supportChanged()) return;
+            if (!touched && getDeltaMovement().lengthSqr() == 0 && !supportChanged()) return;
             wake();
         }
         Vec3 velocity = getDeltaMovement();
         boolean pulled = puller != null;
         if (pulled) velocity = pullVelocity(velocity);
         if (isRemoved()) return;
-        simulate(velocity, pulled);
+        simulate(velocity, pulled, balls, touched);
     }
 
     private Vec3 pullVelocity(Vec3 velocity) {
@@ -172,12 +222,12 @@ public abstract class PhysicsEntity extends Entity {
         return to.scale(Math.min(distance, 0.15 + pullTicks * 0.06) / distance);
     }
 
-    private void simulate(Vec3 velocity, boolean pulled) {
+    private void simulate(Vec3 velocity, boolean pulled, List<DiscBody.Ball> balls, boolean touched) {
         body.position.set(getX(), getY(), getZ());
         body.velocity.set(velocity.x, velocity.y, velocity.z);
         body.orientation.set(getOrientation()).normalize();
         if (pulled) body.spin.mul(0.8);
-        body.step(this::solidAt, pulled ? 0 : DiscBody.GRAVITY);
+        body.step(this::solidAt, pulled ? 0 : DiscBody.GRAVITY, balls);
 
         setPos(body.position.x, body.position.y, body.position.z);
         setDeltaMovement(body.velocity.x, body.velocity.y, body.velocity.z);
@@ -185,7 +235,7 @@ public abstract class PhysicsEntity extends Entity {
         setOnGround(body.touching());
         entityData.set(AIRBORNE, !body.touching());
 
-        boolean still = !pulled && body.touching() && body.velocity.length() < 0.008 && body.spin.length() < 0.04;
+        boolean still = !pulled && !touched && body.touching() && body.velocity.length() < 0.008 && body.spin.length() < 0.04;
         stillTicks = still ? stillTicks + 1 : 0;
         if (stillTicks >= SETTLE_TICKS) fallAsleep();
     }
