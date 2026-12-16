@@ -40,6 +40,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     /** Marks a jukebox whose record was pushed in by hand, so it comes back up by itself. */
     public static final String BY_HAND = "handson_by_hand";
     private static final int RISE_TICKS = 4;
+    /** The heading a record went in at, so it comes back the same way round. */
+    private static final String HEADING = "handson_yaw";
+    private static final int SETTLE_IN_TICKS = 5;
 
     /*
      * Server. A record is only ever in one place: in this object while any of it shows, in the jukebox once
@@ -49,6 +52,10 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     /** How high its middle is above the top of that jukebox. */
     private double height;
     private int rising;
+    /** The last little way into line, from how the hand had it. */
+    private int settling;
+    private Vec3 settleFrom = Vec3.ZERO;
+    private final Quaternionf settleTurn = new Quaternionf();
     /** While guided: where the hand and the disc were when it lined up. */
     private double handFrom, heightFrom;
     private final Map<UUID, Double> pushers = new HashMap<>();
@@ -136,8 +143,13 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
             BlockPos pos = BlockPos.containing(middle.x, middle.y - half() - 0.05, middle.z);
             double above = middle.y - (pos.getY() + 1);
             boolean over = level().getBlockState(pos).is(Blocks.JUKEBOX)
-                && Math.abs(middle.x - pos.getX() - 0.5) < 0.25 && Math.abs(middle.z - pos.getZ() - 0.5) < 0.25
-                && above > -0.05 && above < half() + 0.08;
+                && Math.abs(middle.x - pos.getX() - 0.5) < 0.12 && Math.abs(middle.z - pos.getZ() - 0.5) < 0.12
+                && above > -0.06 && above < half() + 0.05;
+            // The player lines it up: it has to be held upright, on its long edge, or nearly.
+            Quaternionf turned = getOrientation();
+            boolean lined = Math.abs(turned.transform(new Vector3f(0, 0, 1)).y) < 0.34f
+                && Math.abs(turned.transform(new Vector3f(1, 0, 0)).y) < 0.5f;
+            if (over && !lined) return;
             if (!over) {
                 mustLeaveSlot = false;
                 return;
@@ -149,7 +161,10 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
             }
             jukebox = pos;
             handFrom = real.y;
-            heightFrom = Math.max(0, Math.min(half(), above));
+            heightFrom = Math.max(0, Math.min(half() + 0.02, above));
+            settling = SETTLE_IN_TICKS;
+            settleFrom = position();
+            settleTurn.set(turned);
             Vector3f face = getOrientation().transform(new Vector3f(0, 0, 1));
             if (face.x * face.x + face.z * face.z > 0.04f) setYRot((float) -Math.toDegrees(Math.atan2(face.x, face.z)));
             entityData.set(GUIDED, true);
@@ -164,6 +179,13 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
             return;
         }
         placeInSlot(Math.max(-half(), Math.min(half() + 0.02, wanted)));
+        if (settling > 0) {
+            // What little it was off by is taken up gently, not in a jump.
+            float done = 1f - --settling / (float) SETTLE_IN_TICKS;
+            Quaternionf upright = getOrientation();
+            setPos(settleFrom.lerp(position(), done));
+            setOrientation(new Quaternionf(settleTurn).slerp(upright, done));
+        }
         if (height <= -half() * 0.8) goIn();
     }
 
@@ -174,6 +196,8 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         if (entityData.get(GUIDED)) {
             entityData.set(GUIDED, false);
             entityData.set(SLOTTED, true);
+            settling = 0;
+            placeInSlot(height);
             pushers.clear();
         }
     }
@@ -183,6 +207,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         if (!(level().getBlockEntity(jukebox) instanceof JukeboxBlockEntity box) || !box.getTheItem().isEmpty()) return;
         box.setTheItem(getItem().copy());
         box.getPersistentData().putBoolean(BY_HAND, true);
+        box.getPersistentData().putFloat(HEADING, getYRot());
         box.setChanged();
         discard();
     }
@@ -247,7 +272,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         box.getPersistentData().remove(BY_HAND);
         disc.jukebox = pos.immutable();
         disc.rising = RISE_TICKS;
-        disc.setYRot(yaw);
+        disc.setYRot(box.getPersistentData().contains(HEADING) ? box.getPersistentData().getFloat(HEADING) : yaw);
         disc.entityData.set(SLOTTED, true);
         disc.placeInSlot(-half());
         level.addFreshEntity(disc);
@@ -269,11 +294,23 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public void grab(ServerPlayer player, InteractionHand hand, HeldGrip grip) {
-        pullOut();
+        if (isFixture()) {
+            pullOut();
+            hold(player, hand, grip != null ? grip : asItIs(player, hand));
+            return;
+        }
         double distance = position().distanceTo(Hands.position(player, hand));
         if (grip != null && (isHeld() || distance <= 1)) hold(player, hand, grip);
         else if (isHeld() || distance <= TOUCHING) hold(player, hand, HeldGrip.byTheRim());
         else pullTo(player, hand);
+    }
+
+    /** A grip that leaves it turned as it is; brought to the hand if the hand is not at it. */
+    private HeldGrip asItIs(ServerPlayer player, InteractionHand hand) {
+        Quaternionf turn = Hands.rotation(player, hand);
+        Vector3f reach = position().subtract(Hands.position(player, hand)).toVector3f();
+        if (reach.length() > 0.35f) reach = turn.transform(new Vector3f(0, 0, -HandsOn.HELD_AT_RIM));
+        return HeldGrip.from(reach, getOrientation(), turn);
     }
 
     @Override

@@ -787,4 +787,44 @@ public class PlacingTests {
             helper.succeed();
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aDiscHeldTheWrongWayDoesNotLineItselfUp(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem placed = heldOverJukebox(helper, player);
+        placed.hold(player, InteractionHand.MAIN_HAND, new HeldGrip(HeldGrip.byTheRim().offset(), lying()));
+        helper.runAtTickTime(20, () -> {
+            helper.assertTrue(!placed.isGuided() && !placed.isFixture(), "lined up a flat disc");
+            helper.assertTrue(Math.abs(face(placed).y) > 0.99f, "turned it: " + face(placed).y);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void itComesBackAtTheAngleItWentIn(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem placed = heldOverJukebox(helper, player);
+        Vector3f[] wentIn = {null};
+        for (int i = 0; i < 10; i++) {
+            helper.runAtTickTime(8 + i * 2, () -> {
+                if (!placed.isRemoved()) {
+                    wentIn[0] = face(placed);
+                    player.teleportTo(player.getX(), player.getY() - 0.04, player.getZ());
+                }
+            });
+        }
+        helper.runAtTickTime(40, () -> helper.assertTrue(
+            PlacedItem.popOut(helper.getLevel(), helper.absolutePos(BOX), 45f), "would not pop"));
+        helper.runAtTickTime(55, () -> {
+            List<PlacedItem> out = discsAt(helper);
+            helper.assertTrue(out.size() == 1, "discs: " + out.size());
+            Vector3f now = face(out.get(0));
+            helper.assertTrue(now.dot(wentIn[0]) > 0.99f, "turned round: " + now + " was " + wentIn[0]);
+            // Grabbing it keeps that angle too.
+            new Grip(false, out.get(0).getId()).apply(player);
+            helper.assertTrue(out.get(0).isHeld(), "not taken");
+            helper.assertTrue(face(out.get(0)).dot(now) > 0.99f, "swung round in the hand: " + face(out.get(0)));
+            helper.succeed();
+        });
+    }
 }
