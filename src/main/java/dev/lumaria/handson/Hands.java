@@ -28,11 +28,12 @@ public final class Hands {
     }
 
     /** The VR hands close enough to touch something, as balls. Only call this when Visor is there. */
-    public static List<DiscBody.Ball> near(ServerLevel level, Vec3 at, UUID except) {
+    public static List<DiscBody.Ball> near(ServerLevel level, Vec3 at, UUID except, InteractionHand exceptHand) {
         List<DiscBody.Ball> balls = new ArrayList<>();
         for (ServerPlayer player : level.players()) {
-            if (player.getUUID().equals(except) || player.isSpectator() || player.distanceToSqr(at) > 16) continue;
-            VisorHands.addLimbs(player, at, balls);
+            if (player.isSpectator() || player.distanceToSqr(at) > 16) continue;
+            // Only the hand that just let go is ignored: the other can catch it.
+            VisorHands.addLimbs(player, at, balls, player.getUUID().equals(except) ? exceptHand : null);
         }
         return balls;
     }
@@ -106,8 +107,8 @@ public final class Hands {
         if (moved.lengthSquared() > 2) moved.zero();
         if (swung.lengthSquared() > 2) swung.zero();
         limb.rods.clear();
-        limb.rods.add(new DiscBody.Ball(fist, 0.055, moved));
-        limb.rods.add(new DiscBody.Ball(fist, end, 0.05, swung));
+        limb.rods.add(new DiscBody.Ball(fist, 0.075, moved));
+        limb.rods.add(new DiscBody.Ball(fist, end, 0.065, swung));
         return limb.rods;
     }
 

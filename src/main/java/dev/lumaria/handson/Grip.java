@@ -149,7 +149,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
     /** Give a just-released object the angle and motion the hand had. */
     private void fling(ServerPlayer player, PhysicsEntity placed, Quaternionf turned) {
-        placed.justReleasedBy(player);
+        placed.justReleasedBy(player, offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
         Vec3 hand = new Vec3(velocity);
         if (!Double.isFinite(hand.lengthSqr()) || !spin.isFinite()) return;
         Vec3 throwing = Throw.velocity(hand);

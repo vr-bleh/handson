@@ -31,7 +31,9 @@ public final class DiscBody {
     }
 
     public static final double GRAVITY = 0.03;
-    private static final double FRICTION = 0.5;
+    private static final double FRICTION = 0.35;
+    /** How much speed two plates keep when they knock together. */
+    private static final double CLACK = 0.6;
     private static final double BOUNCE = 0.3;
     /** Slower impacts than this do not bounce. */
     private static final double BOUNCE_FROM = 0.07;
@@ -154,7 +156,7 @@ public final class DiscBody {
                 body.againstWorld(solids, previous[b], contacts);
                 body.againstLimbs(behind, contacts);
                 for (int o = 0; o < bodies.size(); o++) {
-                    if (o != b) body.against(bodies.get(o), contacts);
+                    if (o != b) body.against(bodies.get(o), previous[b], contacts);
                 }
             }
             solve(contacts);
@@ -171,8 +173,9 @@ public final class DiscBody {
             c.body.touching = true;
             double closing = relative(c).dot(c.normal);
             // Bounce off the world; between plates and limbs just stop going further in.
-            c.target = c.other == null && c.moving.lengthSquared() == 0 && closing < -BOUNCE_FROM ? -BOUNCE * closing
-                : c.other == null ? c.moving.dot(c.normal) : 0;
+            if (c.other != null) c.target = closing < -0.03 ? -CLACK * closing : 0;
+            else if (c.moving.lengthSquared() == 0) c.target = closing < -BOUNCE_FROM ? -BOUNCE * closing : 0;
+            else c.target = c.moving.dot(c.normal);
             if (c.other != null && closing < -0.02) {
                 c.other.bumped = true;
                 c.body.bumped = true;
@@ -283,14 +286,14 @@ public final class DiscBody {
     /** How close counts as touching another plate. Plates are so thin that a margin is needed. */
     private static final double SKIN = 0.012;
 
-    private void against(DiscBody other, List<Contact> contacts) {
+    private void against(DiscBody other, Vector3d[] previous, List<Contact> contacts) {
         if (position.distance(other.position) > halfWidth + other.halfWidth + SKIN) return;
         Vector3d face = other.orientation.transform(new Vector3d(0, 0, 1));
         // Which side of it this plate is on.
         if (face.dot(position.sub(other.position, new Vector3d())) < 0) face.negate();
         double reach = other.halfThickness + SKIN;
-        for (Vector3d local : points) {
-            Vector3d point = world(local);
+        for (int i = 0; i < points.length; i++) {
+            Vector3d point = world(points[i]);
             Vector3d from = point.sub(other.position, new Vector3d());
             Vector3d there = other.orientation.transformInverse(from, new Vector3d());
             double across = Math.sqrt(Math.pow(there.x / other.halfWidth, 2) + Math.pow(there.y / other.halfHeight, 2));
@@ -302,7 +305,10 @@ public final class DiscBody {
             double depth = reach - out;
             Vector3d normal = new Vector3d(face);
             double rim = (1 - across) * other.halfHeight + 0.004;
-            if (rim < depth) {
+            // Only for a point that came in from the side, already level with the other plate. One that
+            // came down onto it near the edge must still be held up, or it slips through.
+            boolean sideways = previous[i].sub(other.position, new Vector3d()).dot(face) < reach * 0.6;
+            if (sideways && rim < depth) {
                 depth = rim;
                 normal = other.orientation.transform(new Vector3d(
                     there.x / (other.halfWidth * other.halfWidth), there.y / (other.halfHeight * other.halfHeight), 0));
@@ -314,6 +320,17 @@ public final class DiscBody {
             contact.otherArm = point.sub(other.position, new Vector3d());
             contacts.add(contact);
         }
+    }
+
+    /** Whether a ball or rod is touching the plate, or about to. */
+    public boolean reachedBy(Ball limb) {
+        Vector3d on = new Vector3d(limb.a()).add(limb.b()).mul(0.5);
+        Vector3d point = null;
+        for (int i = 0; i < 4; i++) {
+            point = nearest(on);
+            on = onSegment(limb.a(), limb.b(), point);
+        }
+        return point.distance(on) < limb.radius() + limb.velocity().length();
     }
 
     /** The point of the plate closest to a point in the world. */

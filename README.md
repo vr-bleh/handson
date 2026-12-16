@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.11.0)
+## Now (0.12.0)
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
 - Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
   gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
@@ -21,6 +21,7 @@ Not yet reviewed line by line.
   the controller. A tap in the controller marks the contact (`HandBody`).
 - The arms drawn are Visor's own. (Two-part arms with elbows were tried in 0.10 and dropped: they looked worse.)
 - Hand and forearm touch loose objects, so a disc can lie on your arm.
+- Creatures are solid to discs, and the thrower's own screen has the same things in the way as the server.
 - All loose objects are simulated together (`PhysicsWorld`) and trade momentum.
 - VR hands are physical: they nudge and flick discs, and a disc can rest on a hand.
   It rebuilds Visor 0.6.1's own hand transforms to do this, so a Visor update may need `HeldDiscPose` updated.

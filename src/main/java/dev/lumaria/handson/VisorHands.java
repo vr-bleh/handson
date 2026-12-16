@@ -28,12 +28,13 @@ final class VisorHands {
         return vr.getPoseData().getHand(type).getRotation().getNormalizedRotation(new Quaternionf());
     }
 
-    static void addLimbs(ServerPlayer player, Vec3 at, List<DiscBody.Ball> into) {
+    static void addLimbs(ServerPlayer player, Vec3 at, List<DiscBody.Ball> into, InteractionHand except) {
         VRPlayer vr = VisorAPI.server().getVRPlayer(player);
         if (vr == null || vr.getPoseData() == null) return;
         Vec3 head = vr.getPoseData().getHmd().getPositionVec3();
         for (HandType type : HandType.values()) {
             InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            if (hand == except) continue;
             Vec3 tracked = vr.getPoseData().getHand(type).getPositionVec3();
             if (tracked.distanceToSqr(at) > 1.5 || !(tracked.distanceTo(head) <= HandBody.FARTHEST)) continue;
             into.addAll(Hands.arm(player, hand, tracked));

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -19,6 +20,7 @@ import net.neoforged.fml.ModList;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -58,6 +60,8 @@ public abstract class PhysicsEntity extends Entity {
 
     /** Set by the client: the pose of something its own player holds, else null. */
     public static BiFunction<PhysicsEntity, Boolean, Pose> heldHere = (thing, forDrawing) -> null;
+    /** Set by the client: its own player's hands as things to bump into, leaving one out. */
+    public static Function<InteractionHand, List<DiscBody.Ball>> handsHere = except -> List.of();
 
     private UUID holder;
     /* What this computer's player has just done, until the server says the same. */
@@ -90,6 +94,7 @@ public abstract class PhysicsEntity extends Entity {
     private final List<DiscBody.Ball> touches = new ArrayList<>();
     /** Hands that just let go of it do not knock it for a few ticks. */
     private UUID releasedBy;
+    private InteractionHand releasedFrom;
     private int releasedTicks;
     /** The blocks it was resting against, to wake up when they change. */
     private final Map<BlockPos, BlockState> restingOn = new HashMap<>();
@@ -139,8 +144,9 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     /** Stop this player's hands bumping it for a moment, as when they have just let go. */
-    public void justReleasedBy(ServerPlayer player) {
+    public void justReleasedBy(ServerPlayer player, InteractionHand hand) {
         releasedBy = player.getUUID();
+        releasedFrom = hand;
         releasedTicks = 8;
     }
 
@@ -157,18 +163,35 @@ public abstract class PhysicsEntity extends Entity {
         List<DiscBody.Ball> balls = new ArrayList<>(touches);
         touches.clear();
         if (releasedTicks > 0) releasedTicks--;
-        if (puller == null && ModList.get().isLoaded("visor")) {
-            balls.addAll(Hands.near((ServerLevel) level(), position(), releasedTicks > 0 ? releasedBy : null));
+        if (puller == null) {
+            balls.addAll(mobs());
+            if (ModList.get().isLoaded("visor")) {
+                balls.addAll(Hands.near((ServerLevel) level(), position(),
+                    releasedTicks > 0 ? releasedBy : null, releasedFrom));
+            }
         }
         return balls;
     }
 
-    private boolean reaches(DiscBody.Ball ball) {
-        for (Vector3d end : new Vector3d[] {ball.a(), ball.centre(), ball.b()}) {
-            Vec3 at = new Vec3(end.x, end.y, end.z);
-            if (nearestPoint(at, 1f).distanceTo(at) < ball.radius() + ball.velocity().length()) return true;
+    /** Creatures near enough to bump into, each as an upright rounded rod. */
+    private List<DiscBody.Ball> mobs() {
+        List<DiscBody.Ball> found = new ArrayList<>();
+        for (LivingEntity mob : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(0.6),
+                living -> !(living instanceof Player) && !living.isSpectator() && living.isAlive())) {
+            double radius = mob.getBbWidth() * 0.45;
+            double top = Math.max(radius, mob.getBbHeight() - radius);
+            Vector3d moved = new Vector3d(mob.getX() - mob.xo, mob.getY() - mob.yo, mob.getZ() - mob.zo);
+            if (moved.lengthSquared() > 1) moved.zero();
+            found.add(new DiscBody.Ball(new Vector3d(mob.getX(), mob.getY() + radius, mob.getZ()),
+                new Vector3d(mob.getX(), mob.getY() + top, mob.getZ()), radius, moved));
         }
-        return false;
+        return found;
+    }
+
+    private boolean reaches(DiscBody.Ball ball) {
+        body.position.set(getX(), getY(), getZ());
+        body.orientation.set(getOrientation()).normalize();
+        return body.reachedBy(ball);
     }
 
     /** Server: it stays in this hand, at this grip, until {@link #release}. */
@@ -229,8 +252,9 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     /** Client: fly off from here at once, simulated here the same way the server will. */
-    public void guessReleased(Pose from, Vec3 velocity, Vector3f twist) {
+    public void guessReleased(InteractionHand hand, Pose from, Vec3 velocity, Vector3f twist) {
         guessHeld = 0;
+        releasedFrom = hand;
         flight = DiscBody.disc();
         flight.position.set(from.position().x, from.position().y, from.position().z);
         flight.orientation.set(from.turn()).normalize();
@@ -254,10 +278,22 @@ public abstract class PhysicsEntity extends Entity {
         return new Pose(new Vec3(at.x, at.y, at.z), turn.get(new Quaternionf()));
     }
 
+    /** One tick of the throw, with everything around it in the way, as the server has it. */
     private void advanceFlight() {
         flightFrom.set(flight.position);
         flightFromTurn.set(flight.orientation);
-        flight.step(this::solidAt, DiscBody.GRAVITY);
+        flight.gravity = DiscBody.GRAVITY;
+        flight.limbs.clear();
+        flight.limbs.addAll(mobs());
+        flight.limbs.addAll(handsHere.apply(flightTicks < 8 ? releasedFrom : null));
+        List<DiscBody> all = new ArrayList<>();
+        all.add(flight);
+        // Other objects give way as they will on the server; only our own result is kept.
+        for (PhysicsEntity other : level().getEntitiesOfClass(PhysicsEntity.class, getBoundingBox().inflate(0.8),
+                found -> found != this && !found.isRemoved() && found.flight == null)) {
+            all.add(other.loadAsNeighbour());
+        }
+        DiscBody.simulate(all, this::solidAt);
     }
 
     /** Client: run the throw on, and hand back to the server's copy once that has come to rest. */

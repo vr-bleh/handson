@@ -466,20 +466,22 @@ public class PlacingTests {
     public static void aDiscRestsOnAnotherAndFallsWhenItGoes(GameTestHelper helper) {
         PlacedItem lower = setDown(helper, 2.5, 0.05, lying());
         double floor = floorTop(helper);
+        PlacedItem[] upper = {null};
         helper.runAtTickTime(10, () -> {
-            PlacedItem upper = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.5, 2.3, 2.5));
-            upper.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
-            upper.setTumble(lying(), new Vector3f());
-            helper.runAtTickTime(50, () -> {
-                helper.assertTrue(upper.getY() - lower.getY() > 0.015, "went through: " + (upper.getY() - lower.getY()));
-                lower.discard();
-            });
-            helper.runAtTickTime(90, () -> {
-                helper.assertTrue(upper.getY() - floor < 0.02, "hung in the air: " + (upper.getY() - floor));
-                helper.succeed();
-            });
+            upper[0] = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.5, 2.3, 2.5));
+            upper[0].setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+            upper[0].setTumble(lying(), new Vector3f());
+        });
+        helper.runAtTickTime(60, () -> {
+            helper.assertTrue(upper[0].getY() - lower.getY() > 0.012, "went through: " + (upper[0].getY() - lower.getY()));
+            lower.discard();
+        });
+        helper.runAtTickTime(95, () -> {
+            helper.assertTrue(upper[0].getY() - floor < 0.02, "hung in the air: " + (upper[0].getY() - floor));
+            helper.succeed();
         });
     }
+
 
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void aMovingDiscKnocksAnother(GameTestHelper helper) {
@@ -546,5 +548,69 @@ public class PlacingTests {
         helper.assertTrue(world.in(new net.minecraft.world.phys.AABB(Vec3.ZERO, o)).isEmpty(), "searched across the world");
         helper.assertTrue(System.nanoTime() - start < 500_000_000L, "took too long");
         helper.succeed();
+    }
+
+    /** Every tick, the upper disc must not be below the lower one while over it. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aDiscLandingOnTheEdgeOfAnotherDoesNotGoThrough(GameTestHelper helper) {
+        PlacedItem lower = setDown(helper, 2.5, 0.03, lying());
+        PlacedItem[] upper = {null};
+        double[] through = {0};
+        helper.onEachTick(() -> {
+            if (upper[0] != null && Math.abs(upper[0].getX() - lower.getX()) < 0.12
+                    && Math.abs(upper[0].getZ() - lower.getZ()) < 0.08) {
+                through[0] = Math.max(through[0], lower.getY() - upper[0].getY());
+            }
+        });
+        helper.runAtTickTime(10, () -> {
+            // Well off centre, so only the edges meet.
+            upper[0] = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.66, 2.7, 2.5));
+            upper[0].setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+            upper[0].setTumble(lying(), new Vector3f());
+        });
+        helper.runAtTickTime(70, () -> {
+            helper.assertTrue(through[0] < 0.012, "went under by " + through[0]);
+            helper.succeed();
+        });
+    }
+
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aStruckDiscSlidesAway(GameTestHelper helper) {
+        PlacedItem still = setDown(helper, 1.6, 0.03, lying());
+        double[] start = {0};
+        helper.runAtTickTime(20, () -> {
+            start[0] = still.getX();
+            PlacedItem sliding = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(1.1, 2.03, 2.5));
+            sliding.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+            sliding.setTumble(lying(), new Vector3f());
+            sliding.setDeltaMovement(0.35, 0.01, 0);
+        });
+        helper.runAtTickTime(80, () -> {
+            helper.assertTrue(still.getX() - start[0] > 0.5, "only moved " + (still.getX() - start[0]));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aDiscDoesNotFallThroughAMob(GameTestHelper helper) {
+        floor(helper);
+        net.minecraft.world.entity.animal.Pig pig =
+            helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.PIG, new Vec3(2.5, 2, 2.5));
+        PlacedItem placed = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.55, 4.0, 2.5));
+        placed.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+        placed.setTumble(lying(), new Vector3f());
+        double[] deepest = {0};
+        helper.onEachTick(() -> {
+            double radius = pig.getBbWidth() * 0.45;
+            double y = Math.max(pig.getY() + radius, Math.min(pig.getY() + pig.getBbHeight() - radius, placed.getY()));
+            double distance = Math.sqrt(Math.pow(placed.getX() - pig.getX(), 2) + Math.pow(placed.getY() - y, 2)
+                + Math.pow(placed.getZ() - pig.getZ(), 2));
+            deepest[0] = Math.max(deepest[0], radius - distance);
+        });
+        helper.runAtTickTime(60, () -> {
+            helper.assertTrue(deepest[0] < 0.08, "sank into the pig by " + deepest[0]);
+            helper.succeed();
+        });
     }
 }

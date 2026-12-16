@@ -2,10 +2,13 @@ package dev.lumaria.handson.client;
 
 import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
+import dev.lumaria.handson.api.DiscBody;
 import dev.lumaria.handson.api.Grabbable;
 import dev.lumaria.handson.api.HeldGrip;
 import dev.lumaria.handson.api.PhysicsEntity;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Deque;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -32,6 +35,7 @@ import org.vmstudio.visor.api.common.eventbus.listener.VREventHandler;
 import org.vmstudio.visor.api.common.eventbus.listener.VREventListener;
 import org.vmstudio.visor.api.common.player.VRPose;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -57,6 +61,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     public void onAddonLoad() {
         VisorAPI.eventBus().registerListener(this, this);
         PhysicsEntity.heldHere = VisorGrab::heldPose;
+        PhysicsEntity.handsHere = this::hands;
         VisorAPI.addonManager().getRegistries().itemPoses().registerComponent(new HeldDiscPose(this));
         NeoForge.EVENT_BUS.addListener(this::outline);
         com.mojang.logging.LogUtils.getLogger().info("Hands On: grip grabbing registered with Visor");
@@ -133,7 +138,26 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         Vector3f velocity = speed(type);
         Vector3f twist = spin(type);
         send(new Grip(offhand, Grip.LET_GO, velocity, twist, Optional.of(at), facing));
-        if (held != null) held.guessReleased(new PhysicsEntity.Pose(at, facing), new Vec3(velocity), twist);
+        if (held != null) held.guessReleased(hand, new PhysicsEntity.Pose(at, facing), new Vec3(velocity), twist);
+    }
+
+    /** This player's hands and forearms, for the throws this screen simulates. */
+    private List<DiscBody.Ball> hands(InteractionHand except) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        List<DiscBody.Ball> found = new ArrayList<>();
+        if (local == null || local.getPoseData() == null) return found;
+        for (HandType type : HandType.values()) {
+            if ((type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND) == except) continue;
+            VRPose pose = local.getPoseData().getHand(type);
+            Vec3 at = pose.getPositionVec3().add(HandCollision.offset(type));
+            Vector3f back = pose.getRotation().getNormalizedRotation(new Quaternionf())
+                .transform(new Vector3f(0, 0, 0.3f));
+            Vector3d fist = new Vector3d(at.x, at.y, at.z);
+            Vector3d moved = new Vector3d(speed(type));
+            found.add(new DiscBody.Ball(fist, 0.075, moved));
+            found.add(new DiscBody.Ball(fist, new Vector3d(fist).add(back.x, back.y, back.z), 0.065, moved));
+        }
+        return found;
     }
 
     /** Behind the head and about as high. */
