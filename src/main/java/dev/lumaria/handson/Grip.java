@@ -6,6 +6,7 @@ import dev.lumaria.handson.api.PhysicsEntity;
 import dev.lumaria.handson.api.Throw;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -14,6 +15,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
@@ -35,6 +37,8 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     public static final int TAKE_OUT = -3;
     /** Used as the target when the grip opens over the shoulder: put the object away. */
     public static final int PUT_AWAY = -4;
+    /** Used as the target when a hand takes the record from a jukebox that shows none; {@code at} is the jukebox. */
+    public static final int FROM_JUKEBOX = -5;
 
     public static final Type<Grip> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "grip"));
     public static final StreamCodec<ByteBuf, Grip> CODEC = StreamCodec.of(Grip::write, Grip::read);
@@ -76,7 +80,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
     static void register(RegisterPayloadHandlersEvent event) {
         // Optional, so a server without the mod can still be joined.
-        event.registrar("5").optional().playToServer(TYPE, CODEC, (grip, context) -> {
+        event.registrar("6").optional().playToServer(TYPE, CODEC, (grip, context) -> {
             if (context.player() instanceof ServerPlayer player) grip.apply(player);
         });
     }
@@ -92,6 +96,10 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         if (target == PUT_AWAY) {
             PhysicsEntity thing = PhysicsEntity.inHand(player, hand);
             if (thing != null) thing.stow(player);
+            return;
+        }
+        if (target == FROM_JUKEBOX) {
+            fromJukebox(player, hand);
             return;
         }
         if (target != LET_GO) {
@@ -140,6 +148,22 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     /** Whether the client said where it saw the object, somewhere a hand could be. */
     private boolean seen(ServerPlayer player) {
         return at.isPresent() && turn.isFinite() && at.get().distanceToSqr(player.getEyePosition()) <= 9;
+    }
+
+    private void fromJukebox(ServerPlayer player, InteractionHand hand) {
+        if (at.isEmpty() || at.get().distanceToSqr(player.getEyePosition()) > 16
+            || !player.getItemInHand(hand).isEmpty() || PhysicsEntity.inHand(player, hand) != null) {
+            return;
+        }
+        BlockPos pos = BlockPos.containing(at.get());
+        if (!(player.level().getBlockEntity(pos) instanceof JukeboxBlockEntity box)
+            || !box.getTheItem().is(HandsOn.PLACEABLE)) {
+            return;
+        }
+        ItemStack record = box.getTheItem().copy();
+        box.setTheItem(ItemStack.EMPTY);
+        HandsOn.place(player, record, Hands.position(player, hand),
+            placed -> placed.hold(player, hand, HeldGrip.byTheRim()));
     }
 
     private void takeOut(ServerPlayer player, InteractionHand hand) {

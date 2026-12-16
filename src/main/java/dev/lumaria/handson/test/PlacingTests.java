@@ -665,4 +665,63 @@ public class PlacingTests {
             helper.succeed();
         });
     }
+
+    private static final BlockPos BOX = new BlockPos(2, 2, 2);
+
+    private static net.minecraft.world.level.block.entity.JukeboxBlockEntity box(GameTestHelper helper) {
+        return (net.minecraft.world.level.block.entity.JukeboxBlockEntity)
+            helper.getLevel().getBlockEntity(helper.absolutePos(BOX));
+    }
+
+    private static PlacedItem overJukebox(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(BOX, Blocks.JUKEBOX);
+        PlacedItem placed = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.5, 3.4, 2.5));
+        placed.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+        placed.setTumble(lying(), new Vector3f());
+        return placed;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aDiscDroppedOnAJukeboxGoesInAndStandsThere(GameTestHelper helper) {
+        PlacedItem placed = overJukebox(helper);
+        helper.runAtTickTime(40, () -> {
+            helper.assertTrue(box(helper).getTheItem().is(Items.MUSIC_DISC_CAT), "jukebox is empty");
+            helper.assertBlockProperty(BOX, net.minecraft.world.level.block.JukeboxBlock.HAS_RECORD, true);
+            helper.assertTrue(!placed.isRemoved() && placed.isFixture(), "nothing to see in the slot");
+            helper.assertTrue(Math.abs(face(placed).y) < 0.05f, "not upright: " + face(placed).y);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void grabbingItPullsItOutOnce(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem placed = overJukebox(helper);
+        helper.runAtTickTime(40, () -> {
+            player.moveTo(placed.getX() - 0.6, placed.getY() - 1.4, placed.getZ(), -90f, 0f);
+            new Grip(false, placed.getId(), new Vector3f(), new Vector3f(), Optional.of(new Vec3(0, 0, -0.1)),
+                new Quaternionf()).apply(player);
+        });
+        helper.runAtTickTime(60, () -> {
+            helper.assertTrue(box(helper).getTheItem().isEmpty(), "still in the jukebox");
+            helper.assertTrue(placed.isHeldBy(player, InteractionHand.MAIN_HAND) && !placed.isFixture(), "not in hand");
+            helper.assertTrue(player.getInventory().countItem(Items.MUSIC_DISC_CAT) == 0, "duplicated");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void breakingTheJukeboxLeavesOneDiscOnly(GameTestHelper helper) {
+        PlacedItem placed = overJukebox(helper);
+        helper.runAtTickTime(40, () -> helper.destroyBlock(BOX));
+        helper.runAtTickTime(60, () -> {
+            helper.assertTrue(placed.isRemoved(), "the one in the slot stayed");
+            int discs = helper.getLevel().getEntitiesOfClass(ItemEntity.class,
+                new net.minecraft.world.phys.AABB(helper.absolutePos(BOX)).inflate(4),
+                drop -> drop.getItem().is(Items.MUSIC_DISC_CAT)).size();
+            helper.assertTrue(discs == 1, "discs dropped: " + discs);
+            helper.succeed();
+        });
+    }
 }

@@ -322,7 +322,7 @@ public abstract class PhysicsEntity extends Entity {
 
     /** Client: something of ours knocked it. Take charge, unless someone else has it. */
     boolean takeOver(DiscBody knocked) {
-        if (isHeld() || entityData.get(OWNER) != -1 || flight != null) return false;
+        if (isFixture() || isHeld() || entityData.get(OWNER) != -1 || flight != null) return false;
         DiscBody mine = DiscBody.disc();
         mine.position.set(knocked.position);
         mine.orientation.set(knocked.orientation);
@@ -367,7 +367,7 @@ public abstract class PhysicsEntity extends Entity {
         return owner != null;
     }
 
-    private void disown() {
+    protected void disown() {
         owner = null;
         entityData.set(OWNER, -1);
     }
@@ -389,6 +389,7 @@ public abstract class PhysicsEntity extends Entity {
         body.spin.set(news.spin());
         entityData.set(ORIENTATION, new Quaternionf(news.turn()).normalize());
         entityData.set(AIRBORNE, !news.resting());
+        if (tryFixture()) return;
         if (news.done()) {
             disown();
             if (news.resting()) {
@@ -408,6 +409,16 @@ public abstract class PhysicsEntity extends Entity {
         Vector3d at = new Vector3d(flightFrom).lerp(flight.position, partialTick);
         Quaterniond turn = new Quaterniond(flightFromTurn).slerp(flight.orientation, partialTick);
         return new Pose(new Vec3(at.x, at.y, at.z), turn.get(new Quaternionf()));
+    }
+
+    /** Server: whether it has just gone into something made to take it; if so, physics is done with it. */
+    protected boolean tryFixture() {
+        return false;
+    }
+
+    /** Whether it sits in such a thing now: others bump into it, but it does not move. */
+    public boolean isFixture() {
+        return false;
     }
 
     /** Server: put it away, in that player's inventory. */
@@ -431,7 +442,10 @@ public abstract class PhysicsEntity extends Entity {
         // Gone or dead: it is dropped where it was. Moved to another world: it goes along.
         if (player == null || !player.isAlive() || player.isSpectator()) release();
         else if (player.level() != level()) stow(player);
-        else followHand(player);
+        else {
+            followHand(player);
+            tryFixture();
+        }
     }
 
     /** Client side of a held or just thrown object; false if it should follow the server as usual. */
@@ -489,6 +503,11 @@ public abstract class PhysicsEntity extends Entity {
 
     public static Quaternionf flat(float yaw) {
         return new Quaternionf().rotationY((float) Math.toRadians(-yaw)).rotateX((float) (-Math.PI / 2));
+    }
+
+    /** Server: turn it, for something that places it itself. */
+    protected void setOrientation(Quaternionf turn) {
+        entityData.set(ORIENTATION, new Quaternionf(turn).normalize());
     }
 
     public Quaternionf getOrientation() {
@@ -600,7 +619,8 @@ public abstract class PhysicsEntity extends Entity {
         boolean theirs = holder != null || owner != null;
         DiscBody loaded = load(holder != null ? carried : getDeltaMovement());
         // Held, or simulated by someone else: it can be bumped into but does not give way.
-        loaded.fixed = level().isClientSide ? isHeld() || (flight == null && entityData.get(OWNER) != -1) : theirs;
+        loaded.fixed = isFixture()
+            || (level().isClientSide ? isHeld() || (flight == null && entityData.get(OWNER) != -1) : theirs);
         return loaded;
     }
 
@@ -612,6 +632,7 @@ public abstract class PhysicsEntity extends Entity {
         entityData.set(ORIENTATION, moved.orientation.get(new Quaternionf()));
         setOnGround(moved.touching());
         entityData.set(AIRBORNE, !moved.touching());
+        if (!pulled && tryFixture()) return;
 
         boolean still = !pulled && !touched && !leaningOn(all, moved) && moved.touching()
             && moved.velocity.length() < 0.008 && moved.spin.length() < 0.04;

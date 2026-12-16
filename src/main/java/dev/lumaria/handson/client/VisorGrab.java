@@ -17,6 +17,10 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.JukeboxBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -100,8 +104,14 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             } else if (player.getItemInHand(mcHand).isEmpty()) {
                 if (PhysicsEntity.inHand(player, mcHand) == null) {
                     Entity item = target(player, hand);
-                    if (item == null) return;
-                    send(closing(offhand, hand, item));
+                    if (item != null) {
+                        send(closing(offhand, hand, item));
+                    } else {
+                        Vec3 box = recordAt(player, hand);
+                        if (box == null) return;
+                        send(new Grip(offhand, Grip.FROM_JUKEBOX, new Vector3f(), new Vector3f(), Optional.of(box),
+                            new Quaternionf()));
+                    }
                 }
                 claimed.add(hand);
                 event.setCanceled(true);
@@ -158,6 +168,17 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             found.add(new DiscBody.Ball(fist, new Vector3d(fist).add(back.x, back.y, back.z), 0.065, moved));
         }
         return found;
+    }
+
+    /** The jukebox with a record that the hand is at the top of, or null. */
+    private Vec3 recordAt(LocalPlayer player, HandType type) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (local == null || local.getPoseData() == null) return null;
+        Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
+        BlockPos pos = BlockPos.containing(hand.x, hand.y - 0.15, hand.z);
+        BlockState state = player.level().getBlockState(pos);
+        return state.is(Blocks.JUKEBOX) && state.getValue(JukeboxBlock.HAS_RECORD) && hand.y - pos.getY() > 0.85
+            ? Vec3.atCenterOf(pos) : null;
     }
 
     /** Behind the head and about as high. */
