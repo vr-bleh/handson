@@ -4,7 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.lumaria.handson.api.Arm;
 import dev.lumaria.handson.api.HandBody;
+import com.mojang.logging.LogUtils;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -16,10 +19,11 @@ import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
+import org.vmstudio.visor.core.client.render.helpers.RenderPoseHelper;
 import org.vmstudio.visor.api.VisorAPI;
 import org.vmstudio.visor.api.client.VRStateMode;
 import org.vmstudio.visor.api.client.player.pose.PlayerPoseType;
@@ -43,63 +47,76 @@ public final class ArmRenderer {
         return state == VRStateMode.ACTIVE || state == VRStateMode.FOCUSED;
     }
 
-    static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || !drawing()) return;
+    private static final Set<HandType> DRAWN = EnumSet.noneOf(HandType.class);
+    private static long reported;
+
+    /** Whether this hand's arm was drawn just now, so Visor's can be left out. */
+    public static boolean drew(HandType hand) {
+        return DRAWN.contains(hand);
+    }
+
+    /**
+     * Draw one arm in the same pass Visor draws its hands in. {@code stack} holds only the camera's
+     * turn: positions given to it are in the world's directions, measured from the camera.
+     */
+    public static void draw(HandType hand, PoseStack stack, VRRenderPass pass) {
+        DRAWN.remove(hand);
+        if (!drawing()) return;
         LocalPlayer player = Minecraft.getInstance().player;
         var local = VisorAPI.client().getVRLocalPlayer();
-        if (local == null || VisorAPI.clientState().renderPass() == VRRenderPass.THIRD_PERSON) return;
+        if (local == null) return;
         var poses = local.getPoseData(PlayerPoseType.RENDER);
         if (poses == null) return;
+        Vector3fc eye = RenderPoseHelper.getCameraPosition(pass, poses);
+        Vec3 camera = new Vec3(eye.x(), eye.y(), eye.z());
+
+        Vec3 head = poses.getHmd().getPositionVec3();
+        Vec3 facing = poses.getHmd().getDirectionVec3();
+        VRPose pose = poses.getHand(hand);
+        Vec3 fistAt = pose.getPositionVec3().add(HandCollision.offset(hand));
+        long now = System.nanoTime();
+        if (now - reported > 5_000_000_000L) {
+            reported = now;
+            LogUtils.getLogger().info("Hands On arms: {} {} camera {} head {} hand {}", hand, pass, camera, head, fistAt);
+        }
+        // Not tracked: draw no arm rather than one reaching across the world.
+        if (!(fistAt.distanceTo(head) <= HandBody.FARTHEST)) return;
+
+        Vector3d forward = new Vector3d(facing.x, 0, facing.z);
+        if (forward.lengthSquared() < 1.0e-4) forward.set(0, 0, 1);
+        forward.normalize();
+        boolean right = (hand == HandType.MAIN) == (player.getMainArm() == HumanoidArm.RIGHT);
+        Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
+        Vector3d fist = new Vector3d(fistAt.x, fistAt.y, fistAt.z);
+        Vector3f back = turn.transform(new Vector3f(0, 0, 1));
+        Vector3d wrist = new Vector3d(fist).add(back.x * 0.07, back.y * 0.07, back.z * 0.07);
+        Vector3d shoulder = Arm.shoulder(new Vector3d(head.x, head.y, head.z), forward, right);
+
+        double seconds = Math.min(0.05, (now - LAST.getOrDefault(hand, now)) / 1.0e9);
+        LAST.put(hand, now);
+        Vector3d elbow = ARMS.computeIfAbsent(hand, key -> new Arm())
+            .elbow(HandBody.blocks(player.level()), shoulder, wrist, forward, right, 7 * seconds);
 
         PlayerSkin skin = player.getSkin();
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         RenderType type = RenderType.entityTranslucent(skin.texture());
         VertexConsumer out = buffers.getBuffer(type);
-        Vec3 camera = event.getCamera().getPosition();
-        PoseStack stack = event.getPoseStack();
-        stack.pushPose();
-
-        Vec3 head = poses.getHmd().getPositionVec3();
-        Vec3 facing = poses.getHmd().getDirectionVec3();
-        Vector3d forward = new Vector3d(facing.x, 0, facing.z);
-        if (forward.lengthSquared() < 1.0e-4) forward.set(0, 0, 1);
-        forward.normalize();
-        for (HandType hand : HandType.values()) {
-            boolean right = (hand == HandType.MAIN) == (player.getMainArm() == HumanoidArm.RIGHT);
-            VRPose pose = poses.getHand(hand);
-            Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
-            Vec3 held = HandCollision.update(hand);
-            Vec3 fistAt = pose.getPositionVec3().add(held);
-            // Not tracked: draw no arm rather than one reaching across the world.
-            if (!(fistAt.distanceTo(head) <= HandBody.FARTHEST)) continue;
-            Vector3d fist = new Vector3d(fistAt.x, fistAt.y, fistAt.z);
-            Vector3f back = turn.transform(new Vector3f(0, 0, 1));
-            Vector3d wrist = new Vector3d(fist).add(back.x * 0.07, back.y * 0.07, back.z * 0.07);
-            Vector3d shoulder = Arm.shoulder(new Vector3d(head.x, head.y, head.z), forward, right);
-
-            long now = System.nanoTime();
-            double seconds = Math.min(0.05, (now - LAST.getOrDefault(hand, now)) / 1.0e9);
-            LAST.put(hand, now);
-            Vector3d elbow = ARMS.computeIfAbsent(hand, key -> new Arm())
-                .elbow(HandBody.blocks(player.level()), shoulder, wrist, forward, right, 7 * seconds);
-
-            int light = LevelRenderer.getLightColor(player.level(), BlockPos.containing(fistAt));
-            Vector3f across = turn.transform(new Vector3f(1, 0, 0));
-            Vector3f side = new Vector3f((float) -forward.z, 0, (float) forward.x);
-            boolean slim = skin.model() == PlayerSkin.Model.SLIM;
-            // Where this arm and its sleeve are on the skin.
-            int[][] places = right ? new int[][] {{40, 16}, {40, 32}} : new int[][] {{32, 48}, {48, 48}};
-            Vector3d tip = new Vector3d(fist).add(back.x * -0.05, back.y * -0.05, back.z * -0.05);
-            for (int layer = 0; layer < 2; layer++) {
-                float size = THICK * (layer == 0 ? 1f : 1.12f);
-                int u = places[layer][0], v = places[layer][1];
-                box(out, stack, camera, shoulder, elbow, side, size, u, v, slim, 0, 6, light, false);
-                box(out, stack, camera, elbow, wrist, across, size * 0.94f, u, v, slim, 6, 10, light, false);
-                box(out, stack, camera, wrist, tip, across, size * 0.96f, u, v, slim, 10, 12, light, true);
-            }
+        int light = LevelRenderer.getLightColor(player.level(), BlockPos.containing(fistAt));
+        Vector3f across = turn.transform(new Vector3f(1, 0, 0));
+        Vector3f side = new Vector3f((float) -forward.z, 0, (float) forward.x);
+        boolean slim = skin.model() == PlayerSkin.Model.SLIM;
+        // Where this arm and its sleeve are on the skin.
+        int[][] places = right ? new int[][] {{40, 16}, {40, 32}} : new int[][] {{32, 48}, {48, 48}};
+        Vector3d tip = new Vector3d(fist).add(back.x * -0.05, back.y * -0.05, back.z * -0.05);
+        for (int layer = 0; layer < 2; layer++) {
+            float size = THICK * (layer == 0 ? 1f : 1.12f);
+            int u = places[layer][0], v = places[layer][1];
+            box(out, stack, camera, shoulder, elbow, side, size, u, v, slim, 0, 6, light, false);
+            box(out, stack, camera, elbow, wrist, across, size * 0.94f, u, v, slim, 6, 10, light, false);
+            box(out, stack, camera, wrist, tip, across, size * 0.96f, u, v, slim, 10, 12, light, true);
         }
-        stack.popPose();
         buffers.endBatch(type);
+        DRAWN.add(hand);
     }
 
     /** A square tube between two points, with rows {@code from} to {@code to} of the arm's skin. */

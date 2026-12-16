@@ -31,14 +31,17 @@ public class VisorHandRendererMixin {
                                         PoseStack pose, float partialTick, CallbackInfo callback) {
         if (!state.isWorldHand()) return;
         Vec3 offset = HandCollision.update(hand);
+        // Before the hand is moved: our arm is measured from the camera, not from the hand.
+        ArmRenderer.draw(hand, pose, pass);
         pose.translate(offset.x, offset.y, offset.z);
     }
 
-    /** Our own arms are drawn in the world instead. */
+    /** Ours was just drawn in its place. If it was not, Visor's stays. */
     @Inject(method = "renderWorldArm", remap = false, at = @At("HEAD"), cancellable = true)
     private void handson$replaceArm(AbstractClientPlayer player, VRClientPlayer vr, PoseStack pose,
                                     MultiBufferSource buffers, int light, float equip, float swing, HumanoidArm arm,
                                     CallbackInfo callback) {
-        if (ArmRenderer.drawing()) callback.cancel();
+        HandType hand = arm == player.getMainArm() ? HandType.MAIN : HandType.OFFHAND;
+        if (ArmRenderer.drew(hand)) callback.cancel();
     }
 }
