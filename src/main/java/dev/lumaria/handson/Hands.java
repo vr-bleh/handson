@@ -1,6 +1,5 @@
 package dev.lumaria.handson;
 
-import dev.lumaria.handson.api.Arm;
 import dev.lumaria.handson.api.DiscBody;
 import dev.lumaria.handson.api.HandBody;
 import dev.lumaria.handson.api.PhysicsEntity;
@@ -13,7 +12,6 @@ import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -57,7 +55,6 @@ public final class Hands {
 
     private static final class Limb {
         final HandBody hand = new HandBody();
-        final Arm arm = new Arm();
         long handTick = -1, armTick = -1;
         Vec3 at;
         Vector3d[] joints;
@@ -78,7 +75,7 @@ public final class Hands {
         long tick = player.level().getGameTime();
         if (limb.handTick == tick) return limb.at;
         Quaternionf turn = rotation(player, hand);
-        List<HandBody.Part> parts = HandBody.hand();
+        List<HandBody.Part> parts = HandBody.arm(turn);
         PhysicsEntity held = PhysicsEntity.inHand(player, hand);
         if (held != null) HandBody.addDisc(parts, turn, held.heldGrip());
         Vec3 eye = player.getEyePosition();
@@ -89,34 +86,28 @@ public final class Hands {
         return limb.at;
     }
 
-    /** The hand and both lengths of the arm, as rods that shove loose objects. */
-    static List<DiscBody.Ball> arm(ServerPlayer player, InteractionHand hand, Vec3 tracked, Vec3 head, Vec3 facing) {
+    /** The hand and forearm, as rods that shove loose objects. */
+    static List<DiscBody.Ball> arm(ServerPlayer player, InteractionHand hand, Vec3 tracked) {
         Limb limb = limb(player, hand);
         long tick = player.level().getGameTime();
         if (limb.armTick == tick) return limb.rods;
         Vec3 at = stopped(player, hand, tracked);
-        boolean right = (hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
-        Vector3d forward = new Vector3d(facing.x, 0, facing.z);
-        if (forward.lengthSquared() < 1.0e-4) forward.set(0, 0, 1);
-        forward.normalize();
-        Vector3d shoulder = Arm.shoulder(new Vector3d(head.x, head.y, head.z), forward, right);
-        Vector3f back = rotation(player, hand).transform(new Vector3f(0, 0, 0.07f));
+        Vector3f back = rotation(player, hand).transform(new Vector3f(0, 0, 0.3f));
         Vector3d fist = new Vector3d(at.x, at.y, at.z);
-        Vector3d wrist = new Vector3d(fist).add(back.x, back.y, back.z);
-        Vector3d elbow = limb.arm.elbow(HandBody.blocks(player.level()), shoulder, wrist, forward, right, 0.3);
+        Vector3d end = new Vector3d(fist).add(back.x, back.y, back.z);
 
-        Vector3d[] now = {shoulder, elbow, wrist, fist};
+        Vector3d[] now = {fist, end};
         Vector3d[] before = limb.armTick == tick - 1 ? limb.joints : now;
         limb.joints = now;
         limb.armTick = tick;
+        Vector3d moved = new Vector3d(fist).sub(before[0]);
+        Vector3d swung = new Vector3d(fist).add(end).sub(before[0]).sub(before[1]).mul(0.5);
+        // A jump this big is a teleport or lost tracking, not a swipe.
+        if (moved.lengthSquared() > 2) moved.zero();
+        if (swung.lengthSquared() > 2) swung.zero();
         limb.rods.clear();
-        double[] radius = {0.06, 0.05, 0.055};
-        for (int i = 0; i < 3; i++) {
-            Vector3d moved = new Vector3d(now[i]).add(now[i + 1]).sub(before[i]).sub(before[i + 1]).mul(0.5);
-            // A jump this big is a teleport or lost tracking, not a swipe.
-            if (moved.lengthSquared() > 2) moved.zero();
-            limb.rods.add(new DiscBody.Ball(now[i], now[i + 1], radius[i], moved));
-        }
+        limb.rods.add(new DiscBody.Ball(fist, 0.055, moved));
+        limb.rods.add(new DiscBody.Ball(fist, end, 0.05, swung));
         return limb.rods;
     }
 

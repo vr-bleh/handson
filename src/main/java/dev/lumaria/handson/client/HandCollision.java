@@ -42,7 +42,7 @@ public final class HandCollision {
         Vec3 real = pose.getPositionVec3();
         if (!(real.distanceTo(poses.getHmd().getPositionVec3()) <= HandBody.FARTHEST)) return forget(type);
         Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
-        List<HandBody.Part> parts = HandBody.hand();
+        List<HandBody.Part> parts = HandBody.arm(turn);
         InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         PhysicsEntity held = PhysicsEntity.inHand(player, hand);
         if (held != null) HandBody.addDisc(parts, turn, held.heldGrip());

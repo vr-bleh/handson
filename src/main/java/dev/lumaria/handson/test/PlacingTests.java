@@ -10,7 +10,6 @@ import java.util.function.Consumer;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import java.util.Optional;
-import dev.lumaria.handson.api.Arm;
 import dev.lumaria.handson.api.DiscBody;
 import dev.lumaria.handson.api.HandBody;
 import dev.lumaria.handson.api.HeldGrip;
@@ -424,7 +423,7 @@ public class PlacingTests {
         Vec3 real = helper.absoluteVec(to);
         Vec3 home = helper.absoluteVec(new Vec3(1.5, 3.0, 2.5));
         return hand.follow(HandBody.blocks(helper.getLevel()), new Vector3d(real.x, real.y, real.z),
-            HandBody.hand(), 10, new Vector3d(home.x, home.y, home.z));
+            HandBody.arm(new Quaternionf()), 10, new Vector3d(home.x, home.y, home.z));
     }
 
     @GameTest(template = "empty")
@@ -499,25 +498,6 @@ public class PlacingTests {
         });
     }
 
-    @GameTest(template = "empty")
-    public static void theElbowBendsOutOfTheWay(GameTestHelper helper) {
-        floor(helper);
-        // A ledge just where an elbow would naturally hang.
-        helper.setBlock(new BlockPos(2, 2, 2), Blocks.STONE);
-        double ledge = floorTop(helper) + 1;
-        Vec3 origin = helper.absoluteVec(Vec3.ZERO);
-        Vector3d shoulder = new Vector3d(origin.x + 2.3, ledge + 0.2, origin.z + 2.5);
-        Vector3d wrist = new Vector3d(origin.x + 2.7, ledge + 0.12, origin.z + 2.5);
-        Arm arm = new Arm();
-        Vector3d elbow = null;
-        for (int i = 0; i < 30; i++) {
-            elbow = arm.elbow(HandBody.blocks(helper.getLevel()), shoulder, wrist, new Vector3d(1, 0, 0), true, 0.5);
-        }
-        helper.assertTrue(elbow.y > ledge + 0.04, "elbow in the ledge: " + (elbow.y - ledge));
-        helper.assertTrue(Math.abs(elbow.distance(shoulder) - 0.3) < 0.02, "arm stretched: " + elbow.distance(shoulder));
-        helper.succeed();
-    }
-
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void aDiscRestsOnAnArm(GameTestHelper helper) {
         PlacedItem placed = setDown(helper, 2.5, 1.0, lying());
@@ -561,8 +541,7 @@ public class PlacingTests {
         long start = System.nanoTime();
         // An untracked controller: the world's origin, and nonsense.
         for (Vector3d wrist : new Vector3d[] {new Vector3d(), new Vector3d(Double.NaN), new Vector3d(1.0e9)}) {
-            new Arm().elbow(world, shoulder, wrist, new Vector3d(1, 0, 0), true, 0.5);
-            new HandBody().follow(world, wrist, HandBody.hand(), 0.3, shoulder);
+            new HandBody().follow(world, wrist, HandBody.arm(new Quaternionf()), 0.3, shoulder);
         }
         helper.assertTrue(world.in(new net.minecraft.world.phys.AABB(Vec3.ZERO, o)).isEmpty(), "searched across the world");
         helper.assertTrue(System.nanoTime() - start < 500_000_000L, "took too long");

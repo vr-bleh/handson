@@ -1,18 +1,13 @@
 package dev.lumaria.handson.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import dev.lumaria.handson.client.ArmRenderer;
 import dev.lumaria.handson.client.HandCollision;
-import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.vmstudio.visor.api.client.player.VRClientPlayer;
 import org.vmstudio.visor.api.client.render.VRRenderPass;
 import org.vmstudio.visor.api.client.render.decoration.hand.HandRenderState;
 import org.vmstudio.visor.api.common.HandType;
@@ -31,17 +26,6 @@ public class VisorHandRendererMixin {
                                         PoseStack pose, float partialTick, CallbackInfo callback) {
         if (!state.isWorldHand()) return;
         Vec3 offset = HandCollision.update(hand);
-        // Before the hand is moved: our arm is measured from the camera, not from the hand.
-        ArmRenderer.draw(hand, pose, pass);
         pose.translate(offset.x, offset.y, offset.z);
-    }
-
-    /** Ours was just drawn in its place. If it was not, Visor's stays. */
-    @Inject(method = "renderWorldArm", remap = false, at = @At("HEAD"), cancellable = true)
-    private void handson$replaceArm(AbstractClientPlayer player, VRClientPlayer vr, PoseStack pose,
-                                    MultiBufferSource buffers, int light, float equip, float swing, HumanoidArm arm,
-                                    CallbackInfo callback) {
-        HandType hand = arm == player.getMainArm() ? HandType.MAIN : HandType.OFFHAND;
-        if (ArmRenderer.drew(hand)) callback.cancel();
     }
 }

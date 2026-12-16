@@ -34,10 +34,13 @@ public final class HandBody {
     private boolean held;
     private boolean returning;
 
-    /** Just the hand: the arm behind it bends out of the way by itself ({@link Arm}). */
-    public static List<Part> hand() {
+    /** The hand, and the forearm running straight back from it as it is drawn. */
+    public static List<Part> arm(Quaternionf turn) {
         List<Part> parts = new ArrayList<>();
+        Vector3f back = turn.transform(new Vector3f(0, 0, 1));
         parts.add(new Part(new Vector3d(), 0.055));
+        parts.add(new Part(new Vector3d(back).mul(0.13), 0.05));
+        parts.add(new Part(new Vector3d(back).mul(0.26), 0.05));
         return parts;
     }
 

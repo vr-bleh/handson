@@ -32,12 +32,11 @@ final class VisorHands {
         VRPlayer vr = VisorAPI.server().getVRPlayer(player);
         if (vr == null || vr.getPoseData() == null) return;
         Vec3 head = vr.getPoseData().getHmd().getPositionVec3();
-        Vec3 facing = vr.getPoseData().getHmd().getDirectionVec3();
         for (HandType type : HandType.values()) {
             InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             Vec3 tracked = vr.getPoseData().getHand(type).getPositionVec3();
             if (tracked.distanceToSqr(at) > 1.5 || !(tracked.distanceTo(head) <= HandBody.FARTHEST)) continue;
-            into.addAll(Hands.arm(player, hand, tracked, head, facing));
+            into.addAll(Hands.arm(player, hand, tracked));
         }
     }
 
