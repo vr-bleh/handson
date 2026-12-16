@@ -119,7 +119,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             send(new Grip(offhand, Grip.LET_GO, speed(type), spin(type)));
             return;
         }
-        VRPose pose = local.getPoseData().getHand(type);
+        // The pose last drawn, so it leaves from exactly where it was seen.
+        VRPose pose = local.getPoseData(PlayerPoseType.RENDER).getHand(type);
         if (held != null && overShoulder(local.getPoseData().getHmd(), pose.getPositionVec3())) {
             send(new Grip(offhand, Grip.PUT_AWAY));
             return;
@@ -129,8 +130,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         Vec3 at = pose.getPositionVec3().add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
         Quaternionf facing = turn.mul(grip.turn(), new Quaternionf());
         Vector3f velocity = speed(type);
-        send(new Grip(offhand, Grip.LET_GO, velocity, spin(type), Optional.of(at), facing));
-        if (held != null) held.guessReleased(new PhysicsEntity.Pose(at, facing), new Vec3(velocity));
+        Vector3f twist = spin(type);
+        send(new Grip(offhand, Grip.LET_GO, velocity, twist, Optional.of(at), facing));
+        if (held != null) held.guessReleased(new PhysicsEntity.Pose(at, facing), new Vec3(velocity), twist);
     }
 
     /** Behind the head and about as high. */
@@ -247,7 +249,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         for (HandType type : HandType.values()) {
             Deque<Vec3> points = trail.computeIfAbsent(type, key -> new ArrayDeque<>());
             points.addLast(local.getPoseData().getHand(type).getPositionVec3());
-            if (points.size() > 4) points.removeFirst();
+            if (points.size() > 3) points.removeFirst();
             Deque<Quaternionf> turns = angles.computeIfAbsent(type, key -> new ArrayDeque<>());
             turns.addLast(local.getPoseData().getHand(type).getRotation().getNormalizedRotation(new Quaternionf()));
             if (turns.size() > 4) turns.removeFirst();

@@ -3,6 +3,7 @@ package dev.lumaria.handson;
 import dev.lumaria.handson.api.Grabbable;
 import dev.lumaria.handson.api.HeldGrip;
 import dev.lumaria.handson.api.PhysicsEntity;
+import dev.lumaria.handson.api.Throw;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -34,8 +35,6 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     public static final int TAKE_OUT = -3;
     /** Used as the target when the grip opens over the shoulder: put the object away. */
     public static final int PUT_AWAY = -4;
-    private static final double FASTEST_THROW = 1.5;
-    private static final float FASTEST_SPIN = 1.2f;
 
     public static final Type<Grip> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "grip"));
     public static final StreamCodec<ByteBuf, Grip> CODEC = StreamCodec.of(Grip::write, Grip::read);
@@ -151,19 +150,11 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     /** Give a just-released object the angle and motion the hand had. */
     private void fling(ServerPlayer player, PhysicsEntity placed, Quaternionf turned) {
         placed.justReleasedBy(player);
-        Vec3 throwing = new Vec3(velocity);
-        if (!Double.isFinite(throwing.lengthSqr()) || !spin.isFinite()) return;
-        double speed = throwing.length();
-        if (speed > FASTEST_THROW) throwing = throwing.scale(FASTEST_THROW / speed);
+        Vec3 hand = new Vec3(velocity);
+        if (!Double.isFinite(hand.lengthSqr()) || !spin.isFinite()) return;
+        Vec3 throwing = Throw.velocity(hand);
         placed.setDeltaMovement(throwing);
-
-        // It keeps the hand's twist. A real throw also tumbles forward; a gentle drop does not.
-        Vector3f turning = new Vector3f(spin);
-        if (speed > 0.25) {
-            Vector3f across = new Vector3f(0, 1, 0).cross(throwing.toVector3f());
-            if (across.lengthSquared() > 1.0e-6f) turning.add(across.normalize((float) Math.min(speed, 1.0) * 0.6f));
-        }
-        if (turning.length() > FASTEST_SPIN) turning.normalize(FASTEST_SPIN);
+        Vector3f turning = Throw.spin(spin, throwing);
         placed.setTumble(turned != null ? turned : placed.getOrientation(), turning);
         placed.standIfNearlyUpright();
     }

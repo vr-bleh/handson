@@ -23,6 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -48,6 +49,9 @@ public abstract class PhysicsEntity extends Entity {
     private static final EntityDataAccessor<Quaternionf> HELD_TURN =
         SynchedEntityData.defineId(PhysicsEntity.class, EntityDataSerializers.QUATERNION);
 
+    private static final EntityDataAccessor<Boolean> RESTING =
+        SynchedEntityData.defineId(PhysicsEntity.class, EntityDataSerializers.BOOLEAN);
+
     /** Where an object held on this computer is right now. */
     public record Pose(Vec3 position, Quaternionf turn) {}
 
@@ -59,7 +63,12 @@ public abstract class PhysicsEntity extends Entity {
     private boolean guessOffhand;
     private HeldGrip guessGrip;
     private int guessHeld;
-    private int guessFree;
+    /* A throw of this player's, simulated here so it leaves the hand without waiting: null when none. */
+    private DiscBody flight;
+    private final Vector3d flightFrom = new Vector3d();
+    private final Quaterniond flightFromTurn = new Quaterniond();
+    private int flightTicks;
+    private boolean heardFromServer;
 
     private UUID puller;
     private InteractionHand pullHand;
@@ -92,6 +101,7 @@ public abstract class PhysicsEntity extends Entity {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(AIRBORNE, false);
         builder.define(HOLDER, -1);
+        builder.define(RESTING, false);
         builder.define(HELD_OFFHAND, false);
         builder.define(HELD_OFFSET, new Vector3f());
         builder.define(HELD_TURN, new Quaternionf());
@@ -178,7 +188,7 @@ public abstract class PhysicsEntity extends Entity {
     /** Whether any hand has it, as far as this computer knows. */
     public boolean isHeld() {
         if (!level().isClientSide) return holder != null;
-        if (guessFree > 0) return false;
+        if (flight != null) return false;
         return guessHeld > 0 || entityData.get(HOLDER) != -1;
     }
 
@@ -187,7 +197,7 @@ public abstract class PhysicsEntity extends Entity {
         if (!level().isClientSide) {
             return player.getUUID().equals(holder) && entityData.get(HELD_OFFHAND) == offhand;
         }
-        if (guessFree > 0) return false;
+        if (flight != null) return false;
         if (guessHeld > 0) return player.isLocalPlayer() && guessOffhand == offhand;
         return entityData.get(HOLDER) == player.getId() && entityData.get(HELD_OFFHAND) == offhand;
     }
@@ -209,17 +219,62 @@ public abstract class PhysicsEntity extends Entity {
         guessOffhand = hand == InteractionHand.OFF_HAND;
         guessGrip = grip;
         guessHeld = 10;
-        guessFree = 0;
+        flight = null;
     }
 
-    /** Client: fly off from here at once, without waiting to hear back. */
-    public void guessReleased(Pose from, Vec3 velocity) {
+    /** Client: fly off from here at once, simulated here the same way the server will. */
+    public void guessReleased(Pose from, Vec3 velocity, Vector3f twist) {
         guessHeld = 0;
-        guessFree = 10;
+        flight = DiscBody.disc();
+        flight.position.set(from.position().x, from.position().y, from.position().z);
+        flight.orientation.set(from.turn()).normalize();
+        Vec3 throwing = Throw.velocity(velocity);
+        flight.velocity.set(throwing.x, throwing.y, throwing.z);
+        flight.spin.set(Throw.spin(twist, throwing));
+        flight.standIfNearlyUpright();
+        flightTicks = 0;
+        heardFromServer = false;
         setPos(from.position());
-        setDeltaMovement(velocity);
-        shown.set(from.turn());
-        shownBefore.set(from.turn());
+        advanceFlight();
+    }
+
+    /** Where to draw it instead of where the server's updates have it, or null to draw it as usual. */
+    public Pose drawnHere(float partialTick) {
+        Pose held = heldHere.apply(this, true);
+        if (held != null) return held;
+        if (flight == null) return null;
+        Vector3d at = new Vector3d(flightFrom).lerp(flight.position, partialTick);
+        Quaterniond turn = new Quaterniond(flightFromTurn).slerp(flight.orientation, partialTick);
+        return new Pose(new Vec3(at.x, at.y, at.z), turn.get(new Quaternionf()));
+    }
+
+    private void advanceFlight() {
+        flightFrom.set(flight.position);
+        flightFromTurn.set(flight.orientation);
+        flight.step(this::solidAt, DiscBody.GRAVITY);
+    }
+
+    /** Client: run the throw on, and hand back to the server's copy once that has come to rest. */
+    private boolean tickFlight() {
+        flightTicks++;
+        int heldBy = entityData.get(HOLDER);
+        if (heldBy == -1) heardFromServer = true;
+        boolean atRest = heardFromServer && flightTicks > 4 && entityData.get(RESTING);
+        boolean caught = heardFromServer && heldBy != -1;
+        boolean refused = !heardFromServer && flightTicks > 20;
+        boolean lost = flightTicks > 10 && lerpSteps > 0
+            && flight.position.distance(lerpX, lerpY, lerpZ) > 2.5;
+        if (atRest || caught || refused || lost || flightTicks > 100) {
+            flight = null;
+            // The server's copy takes over, turning across from ours over one tick.
+            shown.set(entityData.get(ORIENTATION));
+            return false;
+        }
+        setPos(flight.position.x, flight.position.y, flight.position.z);
+        shown.set(flight.orientation.get(new Quaternionf()));
+        shownBefore.set(shown);
+        advanceFlight();
+        return true;
     }
 
     /** Server: put it away, in that player's inventory. */
@@ -244,7 +299,7 @@ public abstract class PhysicsEntity extends Entity {
         else followHand(player);
     }
 
-    /** Client side of a held or just released object; false if it should follow the server as usual. */
+    /** Client side of a held or just thrown object; false if it should follow the server as usual. */
     private boolean tickGuess() {
         if (guessHeld > 0) guessHeld--;
         Pose here = heldHere.apply(this, false);
@@ -255,16 +310,7 @@ public abstract class PhysicsEntity extends Entity {
             lerpSteps = 0;
             return true;
         }
-        if (guessFree <= 0) return false;
-        if (entityData.get(HOLDER) == -1) {
-            guessFree = 0;
-            return false;
-        }
-        guessFree--;
-        setDeltaMovement(getDeltaMovement().add(0, -DiscBody.GRAVITY, 0));
-        setPos(ahead(getX(), getY(), getZ()));
-        lerpSteps = 0;
-        return true;
+        return flight != null && tickFlight();
     }
 
     /** Server: move it on one tick now. Used for a throw, before it joins the world. */
@@ -283,6 +329,7 @@ public abstract class PhysicsEntity extends Entity {
     public void wake() {
         asleep = false;
         stillTicks = 0;
+        if (!level().isClientSide) entityData.set(RESTING, false);
     }
 
     /** Lie flat, facing the current yaw. */
@@ -402,6 +449,7 @@ public abstract class PhysicsEntity extends Entity {
 
     private void fallAsleep() {
         asleep = true;
+        entityData.set(RESTING, true);
         body.spin.zero();
         setDeltaMovement(Vec3.ZERO);
         entityData.set(AIRBORNE, false);

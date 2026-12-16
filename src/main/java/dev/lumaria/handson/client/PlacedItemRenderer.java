@@ -26,12 +26,12 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
     @Override
     public void render(PlacedItem entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
         pose.pushPose();
-        // In this player's own hand it is drawn where the hand is now, not where the last tick had it.
-        PhysicsEntity.Pose inMyHand = PhysicsEntity.heldHere.apply(entity, true);
-        if (inMyHand != null) {
-            Vec3 move = inMyHand.position().subtract(entity.getPosition(partialTick));
+        // In this player's hand, or just thrown by them, it is drawn from what this computer knows.
+        PhysicsEntity.Pose here = entity.drawnHere(partialTick);
+        if (here != null) {
+            Vec3 move = here.position().subtract(entity.getPosition(partialTick));
             pose.translate(move.x, move.y, move.z);
-            pose.mulPose(inMyHand.turn());
+            pose.mulPose(here.turn());
         } else {
             pose.mulPose(entity.getOrientation(partialTick));
         }
