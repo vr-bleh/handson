@@ -1,0 +1,73 @@
+package dev.lumaria.handson;
+
+import dev.lumaria.handson.api.Grabbable;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import org.joml.Vector3f;
+
+/**
+ * What a hand's grip did: closed on something, or opened. When it opens, the velocity is how
+ * fast the hand was moving, in blocks per tick.
+ */
+public record Grip(boolean offhand, int target, Vector3f velocity) implements CustomPacketPayload {
+    /** Used as the target when the grip opens. */
+    public static final int LET_GO = -1;
+    private static final double FASTEST_THROW = 1.5;
+
+    public static final Type<Grip> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "grip"));
+    public static final StreamCodec<ByteBuf, Grip> CODEC = StreamCodec.composite(
+        ByteBufCodecs.BOOL, Grip::offhand, ByteBufCodecs.INT, Grip::target, ByteBufCodecs.VECTOR3F, Grip::velocity, Grip::new);
+
+    public Grip(boolean offhand, int target) {
+        this(offhand, target, new Vector3f());
+    }
+
+    @Override
+    public Type<Grip> type() {
+        return TYPE;
+    }
+
+    static void register(RegisterPayloadHandlersEvent event) {
+        // Optional, so a server without the mod can still be joined.
+        event.registrar("2").optional().playToServer(TYPE, CODEC, (grip, context) -> {
+            if (context.player() instanceof ServerPlayer player) grip.apply(player);
+        });
+    }
+
+    /** Runs on the server, which checks the request before acting on it. */
+    public void apply(ServerPlayer player) {
+        if (player.isSpectator() || !player.isAlive()) return;
+        InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        if (target != LET_GO) {
+            Entity entity = player.level().getEntity(target);
+            if (entity instanceof Grabbable grabbable && grabbable.canGrab(player, hand)
+                && entity.distanceToSqr(player.getEyePosition()) <= 36) {
+                grabbable.grab(player, hand);
+            }
+            return;
+        }
+        // Anything still on its way to this hand stops coming.
+        for (Entity entity : player.level().getEntities(player, new AABB(player.blockPosition()).inflate(8))) {
+            if (entity instanceof Grabbable grabbable) grabbable.letGo(player, hand);
+        }
+        ItemStack held = player.getItemInHand(hand);
+        if (!held.is(HandsOn.PLACEABLE)) return;
+        Vec3 spot = ModList.get().isLoaded("visor") ? VisorHands.handPosition(player, hand) : null;
+        PlacedItem placed = HandsOn.place(player, held.split(1), spot != null ? spot : HandsOn.lookedAt(player));
+        Vec3 throwing = new Vec3(velocity);
+        if (!Double.isFinite(throwing.lengthSqr())) return;
+        double speed = throwing.length();
+        placed.setDeltaMovement(speed > FASTEST_THROW ? throwing.scale(FASTEST_THROW / speed) : throwing);
+    }
+}

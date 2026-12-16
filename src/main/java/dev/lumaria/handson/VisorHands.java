@@ -1,0 +1,31 @@
+package dev.lumaria.handson;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec3;
+import org.vmstudio.visor.api.VisorAPI;
+import org.vmstudio.visor.api.common.HandType;
+import org.vmstudio.visor.api.common.player.VRPlayer;
+
+/** The only class that touches Visor, so the mod also runs without it. */
+final class VisorHands {
+    private VisorHands() {}
+
+    /** Where the player's active hand is, or null if they are not in VR. */
+    static Vec3 activeHandPosition(ServerPlayer player) {
+        VRPlayer vr = VisorAPI.server().getVRPlayer(player);
+        return vr == null ? null : position(player, vr, vr.getActiveHand());
+    }
+
+    static Vec3 handPosition(ServerPlayer player, InteractionHand which) {
+        VRPlayer vr = VisorAPI.server().getVRPlayer(player);
+        return vr == null ? null : position(player, vr, which == InteractionHand.MAIN_HAND ? HandType.MAIN : HandType.OFFHAND);
+    }
+
+    private static Vec3 position(ServerPlayer player, VRPlayer vr, HandType type) {
+        if (vr.getPoseData() == null) return null;
+        Vec3 hand = vr.getPoseData().getHand(type).getPositionVec3();
+        // A position far from the player means there is no usable tracking data.
+        return hand.distanceToSqr(player.getEyePosition()) > 9 ? null : hand;
+    }
+}

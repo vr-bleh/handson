@@ -1,0 +1,34 @@
+# Hands On (working name)
+
+Physical interactions in VR, and on a flat screen where it makes sense. NeoForge 1.21.1; works with
+[Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
+Not yet reviewed line by line.
+
+## Now (0.3.0)
+- A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
+- Discs have physics: they fall, bounce, slide to a stop and tumble in the air, and you can throw them.
+- **VR grab:** reach for a disc, or point at one up to 3 blocks away, with an empty hand; it gets an outline. Squeeze
+  grip to take it: up close it is in your hand at once, from further it flies over (keep squeezing). Open your grip
+  to let go. Grip still opens Visor's hotbar otherwise.
+- A disc already in your hand (from the hotbar): squeeze and open the grip to put it down.
+- Use or hit a placed disc to take it back. Flat screen: sneak and drop to place one.
+- Which items do this: the tag `handson:placeable` (music discs for now).
+
+## Using the grabbing and physics in another mod (for the menu)
+- `dev.lumaria.handson.api.Grabbable`: implement it on any entity and the grip, aiming and outline work for it.
+  `grab` is called on the server when a hand closes on it.
+- `dev.lumaria.handson.api.PhysicsEntity`: extend it for the falling, bouncing, throwing (`setDeltaMovement`) and
+  `pullTo(player, hand)`; `reachedHand` is called when it arrives.
+- `PlacedItem` is the worked example of both.
+- Grip handling lives in `client/VisorGrab` (client) and `Grip` (the packet the server checks).
+- This is new and may still change shape. Say what the menu needs that it lacks, for example things that float
+  instead of fall, or are held without becoming an item.
+
+## Next
+1. Slot a disc into a jukebox by hand, and pull it back out. Walking into a jukebox steps you up onto it
+   (Visor's `walk_up` setting), which makes it hard to reach; handle that here.
+2. Hold things that are not items.
+
+## Build
+Java 21. Put the Visor jar (0.6.1, NeoForge 1.21.1) in `libs/`; it is not included here.
+`gradlew build` makes the jar, `gradlew runGameTestServer` runs the tests.

@@ -1,0 +1,73 @@
+package dev.lumaria.handson;
+
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+@Mod(HandsOn.MODID)
+public class HandsOn {
+    public static final String MODID = "handson";
+
+    /** Items that stay where they are put instead of becoming ordinary drops. */
+    public static final TagKey<Item> PLACEABLE =
+        TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(MODID, "placeable"));
+
+    public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
+
+    public static final DeferredHolder<EntityType<?>, EntityType<PlacedItem>> PLACED_ITEM = ENTITIES.register("placed_item",
+        () -> EntityType.Builder.<PlacedItem>of(PlacedItem::new, MobCategory.MISC)
+            .sized(0.4f, 0.125f).clientTrackingRange(8).updateInterval(1)
+            .build("placed_item"));
+
+    public HandsOn(IEventBus modBus) {
+        ENTITIES.register(modBus);
+        modBus.addListener(Grip::register);
+        NeoForge.EVENT_BUS.addListener(HandsOn::onToss);
+    }
+
+    /** VR players: letting go leaves the item at the hand. Flat screen: sneak and drop to place it where you look. */
+    static void onToss(ItemTossEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        ItemStack stack = event.getEntity().getItem();
+        if (!stack.is(PLACEABLE)) return;
+
+        Vec3 spot = ModList.get().isLoaded("visor") ? VisorHands.activeHandPosition(player) : null;
+        if (spot == null) {
+            if (!player.isShiftKeyDown()) return;
+            spot = lookedAt(player);
+        }
+
+        event.setCanceled(true);
+        place(player, stack, spot);
+    }
+
+    /** The spot the player is looking at, for players without tracked hands. */
+    static Vec3 lookedAt(ServerPlayer player) {
+        HitResult hit = player.pick(4.5, 1f, false);
+        Vec3 spot = hit.getLocation();
+        // Step back a little so the item does not start inside the block that was hit.
+        return hit.getType() == HitResult.Type.MISS ? spot : spot.add(player.getViewVector(1f).scale(-0.2));
+    }
+
+    static PlacedItem place(ServerPlayer player, ItemStack stack, Vec3 spot) {
+        PlacedItem placed = new PlacedItem(PLACED_ITEM.get(), player.level());
+        placed.setItem(stack.copy());
+        placed.moveTo(spot.x, spot.y, spot.z, player.getYRot(), 0f);
+        player.level().addFreshEntity(placed);
+        return placed;
+    }
+}
