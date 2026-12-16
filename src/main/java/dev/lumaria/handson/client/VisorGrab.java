@@ -2,6 +2,7 @@ package dev.lumaria.handson.client;
 
 import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
+import dev.lumaria.handson.api.DiscBody;
 import dev.lumaria.handson.api.Grabbable;
 import dev.lumaria.handson.api.HeldGrip;
 import dev.lumaria.handson.api.PhysicsEntity;
@@ -32,6 +33,7 @@ import org.vmstudio.visor.api.common.eventbus.listener.VREventHandler;
 import org.vmstudio.visor.api.common.eventbus.listener.VREventListener;
 import org.vmstudio.visor.api.common.player.VRPose;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -91,6 +93,14 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                 claimed.add(hand);
                 event.setCanceled(true);
             } else if (player.getItemInHand(mcHand).isEmpty()) {
+                // Something in the other hand comes before anything lying around.
+                Grip taken = fromOtherHand(player, offhand, hand);
+                if (taken != null) {
+                    claimed.add(hand);
+                    event.setCanceled(true);
+                    PacketDistributor.sendToServer(taken);
+                    return;
+                }
                 Entity item = target(player, hand);
                 if (item == null) return;
                 claimed.add(hand);
@@ -122,6 +132,34 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             pose.getRotation().getNormalizedRotation(new Quaternionf()));
         return new Grip(offhand, item.getId(), new Vector3f(), new Vector3f(),
             Optional.of(new Vec3(grip.offset())), grip.turn());
+    }
+
+    /** Taking what the other hand holds, if this hand is at it; null if it is not. */
+    private Grip fromOtherHand(LocalPlayer player, boolean offhand, HandType type) {
+        HandType other = type == HandType.MAIN ? HandType.OFFHAND : HandType.MAIN;
+        ItemStack held = player.getItemInHand(other == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (!held.is(HandsOn.PLACEABLE) || local == null || local.getPoseData() == null) return null;
+
+        VRPose holder = local.getPoseData().getHand(other);
+        Quaternionf holderTurn = holder.getRotation().getNormalizedRotation(new Quaternionf());
+        HeldGrip grip = held.getOrDefault(HandsOn.GRIP.get(), HeldGrip.byTheRim());
+        Vec3 middle = holder.getPositionVec3().add(new Vec3(holderTurn.transform(new Vector3f(grip.offset()))));
+        Quaternionf turned = holderTurn.mul(grip.turn(), new Quaternionf());
+
+        DiscBody shape = DiscBody.disc();
+        shape.position.set(middle.x, middle.y, middle.z);
+        shape.orientation.set(turned);
+        VRPose taker = local.getPoseData().getHand(type);
+        Vec3 hand = taker.getPositionVec3();
+        Vector3d point = shape.nearest(new Vector3d(hand.x, hand.y, hand.z));
+        Vec3 touched = new Vec3(point.x, point.y, point.z);
+        if (touched.distanceTo(hand) > IN_HAND) return null;
+
+        HeldGrip mine = HeldGrip.from(middle.subtract(touched).toVector3f(), turned,
+            taker.getRotation().getNormalizedRotation(new Quaternionf()));
+        return new Grip(offhand, Grip.FROM_OTHER_HAND, new Vector3f(), new Vector3f(),
+            Optional.of(new Vec3(mine.offset())), mine.turn());
     }
 
     /** Letting go: where the held object is on this screen, and how the hand was moving. */

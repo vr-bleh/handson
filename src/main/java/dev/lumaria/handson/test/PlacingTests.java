@@ -4,6 +4,9 @@ import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
 import dev.lumaria.handson.PlacedItem;
 import java.util.List;
+import java.util.function.Consumer;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import java.util.Optional;
 import dev.lumaria.handson.api.DiscBody;
 import dev.lumaria.handson.api.HeldGrip;
@@ -329,6 +332,41 @@ public class PlacingTests {
             item -> !item.isRemoved());
         helper.assertTrue(out.size() == 1 && out.get(0).position().distanceTo(seen) < 0.001, "not where it was seen");
         helper.assertTrue(out.get(0).getItem().get(HandsOn.GRIP.get()) == null, "grip left on a lying disc");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void appearsAlreadyAtTheRightAngle(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
+        Quaternionf turn = new Quaternionf().rotationXYZ(0.5f, 0.9f, 0.3f);
+        Vec3 seen = player.getEyePosition().add(0.4, -0.2, 0);
+        // What the disc is like at the moment it joins, which is what players are sent first.
+        Quaternionf[] joined = {null};
+        Consumer<EntityJoinLevelEvent> watch = event -> {
+            if (event.getEntity() instanceof PlacedItem item && item.position().distanceTo(seen) < 0.01) {
+                joined[0] = item.getOrientation();
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(watch);
+        new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(seen), turn).apply(player);
+        NeoForge.EVENT_BUS.unregister(watch);
+        helper.assertTrue(joined[0] != null && Math.abs(joined[0].dot(turn)) > 0.999f, "joined as " + joined[0]);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void passesFromOneHandToTheOther(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
+        new Grip(true, Grip.FROM_OTHER_HAND, new Vector3f(), new Vector3f(), Optional.of(new Vec3(0.05, 0, -0.1)),
+            new Quaternionf()).apply(player);
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "still in the first hand");
+        helper.assertTrue(player.getOffhandItem().is(Items.MUSIC_DISC_CAT), "not in the second");
+        helper.assertTrue(player.getOffhandItem().get(HandsOn.GRIP.get()) != null, "grip not set");
+        // The first hand opening afterwards drops nothing.
+        new Grip(false, Grip.LET_GO).apply(player);
+        helper.assertTrue(player.getOffhandItem().is(Items.MUSIC_DISC_CAT), "dropped by the other hand");
         helper.succeed();
     }
 }

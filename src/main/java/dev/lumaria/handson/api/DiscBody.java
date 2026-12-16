@@ -1,5 +1,6 @@
 package dev.lumaria.handson.api;
 
+import dev.lumaria.handson.HandsOn;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.phys.AABB;
@@ -60,6 +61,12 @@ public final class DiscBody {
             double angle = Math.PI * 2 * i / count;
             into.add(new Vector3d(Math.cos(angle) * halfWidth * size, Math.sin(angle) * halfHeight * size, face));
         }
+    }
+
+    /** A music disc: an oval the size of its item. */
+    public static DiscBody disc() {
+        float size = HandsOn.DISC_SIZE;
+        return new DiscBody(size * 15 / 32, size * 10 / 32, size * 0.04);
     }
 
     /** Whether anything was touched during the last step. */

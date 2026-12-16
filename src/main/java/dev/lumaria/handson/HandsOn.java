@@ -1,6 +1,7 @@
 package dev.lumaria.handson;
 
 import dev.lumaria.handson.api.HeldGrip;
+import java.util.function.Consumer;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -79,14 +80,19 @@ public class HandsOn {
         return hit.getType() == HitResult.Type.MISS ? spot : spot.add(player.getViewVector(1f).scale(-0.2));
     }
 
-    static PlacedItem place(ServerPlayer player, ItemStack stack, Vec3 spot) {
+    static void place(ServerPlayer player, ItemStack stack, Vec3 spot) {
+        place(player, stack, spot, placed -> {});
+    }
+
+    /** {@code setUp} runs before it joins the world, so players never see it any other way. */
+    static void place(ServerPlayer player, ItemStack stack, Vec3 spot, Consumer<PlacedItem> setUp) {
         PlacedItem placed = new PlacedItem(PLACED_ITEM.get(), player.level());
         ItemStack lying = stack.copy();
         lying.remove(GRIP.get());
         placed.setItem(lying);
         placed.moveTo(spot.x, spot.y, spot.z, player.getYRot(), 0f);
         placed.layFlat();
+        setUp.accept(placed);
         player.level().addFreshEntity(placed);
-        return placed;
     }
 }

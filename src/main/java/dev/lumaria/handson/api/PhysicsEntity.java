@@ -1,7 +1,6 @@
 package dev.lumaria.handson.api;
 
 import dev.lumaria.handson.Hands;
-import dev.lumaria.handson.HandsOn;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -48,8 +47,7 @@ public abstract class PhysicsEntity extends Entity {
     private boolean highlighted;
 
     /** The shape and motion, only simulated on the server. An oval the size of a disc item. */
-    private final DiscBody body = new DiscBody(
-        HandsOn.DISC_SIZE * 15 / 32, HandsOn.DISC_SIZE * 10 / 32, HandsOn.DISC_SIZE * 0.04);
+    private final DiscBody body = DiscBody.disc();
     private int stillTicks;
     private boolean asleep;
     /** Extra things pushing it this tick only. */
