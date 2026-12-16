@@ -27,6 +27,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.vmstudio.visor.api.VisorAPI;
 import org.vmstudio.visor.api.client.VRStateMode;
 import org.vmstudio.visor.api.client.events.input.ActionButtonVREvent;
+import org.vmstudio.visor.api.server.VRServerSettings;
 import org.vmstudio.visor.api.common.HandType;
 import org.vmstudio.visor.api.common.addon.VisorAddon;
 import org.vmstudio.visor.api.common.eventbus.listener.VREventHandler;
@@ -50,6 +51,36 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     /** The last few positions and angles of each hand, to know how it was moving when it let go. */
     private final Map<HandType, Deque<Vec3>> trail = new EnumMap<>(HandType.class);
     private final Map<HandType, Deque<Quaternionf>> angles = new EnumMap<>(HandType.class);
+
+    /** Messages waiting for Visor to tell the server about a newly chosen hotbar slot. */
+    private final Deque<Grip> waiting = new ArrayDeque<>();
+    private int waitTicks;
+
+    private void send(Grip grip) {
+        if (waitTicks > 0 || !waiting.isEmpty()) waiting.addLast(grip);
+        else PacketDistributor.sendToServer(grip);
+    }
+
+    /**
+     * The other hand holds whichever hotbar slot Visor has for it, and sometimes that is none.
+     * Choose an empty one; false if there is no room.
+     */
+    private boolean readyToHold(LocalPlayer player, HandType hand) {
+        if (hand != HandType.OFFHAND || !VRServerSettings.isTwoHandedVR()) return true;
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (local == null) return false;
+        int slot = local.getOffhandSlot();
+        int selected = player.getInventory().selected;
+        if (slot >= 0 && slot != selected && player.getInventory().getItem(slot).isEmpty()) return true;
+        for (int i = 0; i < 9; i++) {
+            if (i != selected && player.getInventory().getItem(i).isEmpty()) {
+                local.setOffhandSlot(i);
+                waitTicks = 3;
+                return true;
+            }
+        }
+        return false;
+    }
 
     static void register() {
         VisorAPI.registerAddon(new VisorGrab());
@@ -95,22 +126,22 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             } else if (player.getItemInHand(mcHand).isEmpty()) {
                 // Something in the other hand comes before anything lying around.
                 Grip taken = fromOtherHand(player, offhand, hand);
-                if (taken != null) {
+                if (taken != null && readyToHold(player, hand)) {
                     claimed.add(hand);
                     event.setCanceled(true);
-                    PacketDistributor.sendToServer(taken);
+                    send(taken);
                     return;
                 }
                 Entity item = target(player, hand);
-                if (item == null) return;
+                if (item == null || !readyToHold(player, hand)) return;
                 claimed.add(hand);
                 event.setCanceled(true);
-                PacketDistributor.sendToServer(closing(offhand, hand, item));
+                send(closing(offhand, hand, item));
             }
         } else if (claimed.remove(hand)) {
             event.setCanceled(true);
             // Opening the grip lets go of whatever we were holding, at the speed the hand had.
-            PacketDistributor.sendToServer(opening(offhand, hand, player.getItemInHand(mcHand)));
+            send(opening(offhand, hand, player.getItemInHand(mcHand)));
         }
     }
 
@@ -225,6 +256,12 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     }
 
     private void outline(ClientTickEvent.Post tick) {
+        if (waitTicks > 0) {
+            waitTicks--;
+        } else {
+            while (!waiting.isEmpty()) PacketDistributor.sendToServer(waiting.removeFirst());
+        }
+
         outlined.forEach(item -> item.setHighlighted(false));
         outlined.clear();
         LocalPlayer player = Minecraft.getInstance().player;

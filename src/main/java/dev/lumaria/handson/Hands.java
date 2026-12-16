@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
 
@@ -27,6 +28,16 @@ public final class Hands {
             VisorHands.addBalls(player, at, balls);
         }
         return balls;
+    }
+
+    /**
+     * Put a stack into an empty hand, and say whether it is really there. In VR the other hand is a
+     * hotbar slot chosen through Visor; with none chosen, Visor silently throws away what is put in it.
+     */
+    public static boolean give(Player player, InteractionHand hand, ItemStack stack) {
+        if (!player.getItemInHand(hand).isEmpty()) return false;
+        player.setItemInHand(hand, stack);
+        return !player.getItemInHand(hand).isEmpty();
     }
 
     /** The tracked hand in VR, otherwise a spot just in front of the chest. */

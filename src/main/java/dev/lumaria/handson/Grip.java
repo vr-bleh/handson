@@ -140,6 +140,8 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         if (turning.length() > FASTEST_SPIN) turning.normalize(FASTEST_SPIN);
         placed.setTumble(turned != null ? turned : placed.getOrientation(), turning);
         placed.standIfNearlyUpright();
+        // By the time it is seen, the hand has moved on: start it a tick along its way.
+        if (speed > 0.25) placed.stepAhead();
     }
 
     /** The grip the client described, if it is within a hand's reach of the object's middle. */
@@ -152,10 +154,11 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         InteractionHand other = taking == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         ItemStack held = player.getItemInHand(other);
         if (!held.is(HandsOn.PLACEABLE) || !player.getItemInHand(taking).isEmpty()) return;
-        ItemStack passed = held.split(1);
+        ItemStack passed = held.copyWithCount(1);
         HeldGrip grip = described();
         if (grip != null) passed.set(HandsOn.GRIP.get(), grip);
         else passed.remove(HandsOn.GRIP.get());
-        player.setItemInHand(taking, passed);
+        // Only take it from the first hand once the second really has it.
+        if (Hands.give(player, taking, passed)) held.shrink(1);
     }
 }

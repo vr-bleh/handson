@@ -43,6 +43,7 @@ public abstract class PhysicsEntity extends Entity {
     private int pullTicks;
 
     private int lerpSteps;
+    private int unheard;
     private double lerpX, lerpY, lerpZ;
     private boolean highlighted;
 
@@ -127,6 +128,19 @@ public abstract class PhysicsEntity extends Entity {
         return nearestPoint(centre, 1f).distanceTo(centre) < ball.radius() + ball.velocity().length();
     }
 
+    /** Server: move it on one tick now. Used for a throw, before it joins the world. */
+    public void stepAhead() {
+        simulate(getDeltaMovement(), false, List.of(), false);
+    }
+
+    /** Client: where it will be a tick on, unless something is in the way. */
+    private Vec3 ahead(double x, double y, double z) {
+        Vec3 v = getDeltaMovement();
+        if (v.lengthSqr() < 0.0025) return new Vec3(x, y, z);
+        Vec3 next = new Vec3(x + v.x, y + v.y, z + v.z);
+        return level().noCollision(this, AABB.ofSize(next, 0.1, 0.1, 0.1)) ? next : new Vec3(x, y, z);
+    }
+
     public void wake() {
         asleep = false;
         stillTicks = 0;
@@ -180,10 +194,14 @@ public abstract class PhysicsEntity extends Entity {
             shownBefore.set(shown);
             shown.set(entityData.get(ORIENTATION));
             if (tickCount <= 1) shownBefore.set(shown);
+            // What arrives is where it was a tick ago, and the first update of a new entity is never
+            // sent. Carry its speed forward so a throw does not hang in the air before it goes.
             if (lerpSteps > 0) {
-                setPos(getX() + (lerpX - getX()) / lerpSteps, getY() + (lerpY - getY()) / lerpSteps,
-                    getZ() + (lerpZ - getZ()) / lerpSteps);
-                lerpSteps--;
+                setPos(ahead(lerpX, lerpY, lerpZ));
+                lerpSteps = 0;
+                unheard = 0;
+            } else if (isAirborne() && unheard++ < 2) {
+                setPos(ahead(getX(), getY(), getZ()));
             }
             return;
         }

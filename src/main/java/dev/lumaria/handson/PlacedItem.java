@@ -100,11 +100,10 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     private void take(Player player, InteractionHand hand, HeldGrip grip) {
         if (isRemoved() || player.isSpectator()) return;
         ItemStack stack = getItem().copy();
-        if (player.getItemInHand(hand).isEmpty()) {
-            if (grip != null) stack.set(HandsOn.GRIP.get(), grip);
-            player.setItemInHand(hand, stack);
-        } else if (!player.getInventory().add(stack)) {
-            return;
+        if (grip != null) stack.set(HandsOn.GRIP.get(), grip);
+        if (!Hands.give(player, hand, stack)) {
+            stack.remove(HandsOn.GRIP.get());
+            if (!player.getInventory().add(stack)) return;
         }
         playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);
         discard();

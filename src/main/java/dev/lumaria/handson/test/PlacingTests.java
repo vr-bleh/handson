@@ -369,4 +369,18 @@ public class PlacingTests {
         helper.assertTrue(player.getOffhandItem().is(Items.MUSIC_DISC_CAT), "dropped by the other hand");
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void aThrowStartsAlreadyOnItsWay(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
+        Vec3 seen = player.getEyePosition().add(0.4, -0.2, 0);
+        new Grip(false, Grip.LET_GO, new Vector3f(0.4f, 0.1f, 0f), new Vector3f(), Optional.of(seen), new Quaternionf())
+            .apply(player);
+        List<PlacedItem> out = helper.getLevel().getEntitiesOfClass(PlacedItem.class, player.getBoundingBox().inflate(4),
+            item -> !item.isRemoved());
+        helper.assertTrue(out.size() == 1 && out.get(0).getX() - seen.x > 0.25,
+            "still at the hand: " + (out.isEmpty() ? "gone" : out.get(0).getX() - seen.x));
+        helper.succeed();
+    }
 }
