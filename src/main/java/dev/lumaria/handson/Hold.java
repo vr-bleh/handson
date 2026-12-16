@@ -1,7 +1,6 @@
 package dev.lumaria.handson;
 
 import io.netty.buffer.ByteBuf;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -20,18 +19,33 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /**
- * A VR hand took hold of the world, a ship or a handle, or let go. The player's own game moves them
- * while they climb; the server only keeps them from taking fall damage, and moves a ship whose
- * handle a braced player holds.
+ * A VR hand took hold of a handle or let go ({@code which} 0 main, 1 off), or the hands started or
+ * stopped pushing off surfaces ({@code which} 2). The player's own game moves them; the server keeps
+ * them from taking fall damage meanwhile, and pulls on the ship whose handle they hold.
  */
-public record Hold(boolean offhand, boolean holding, Optional<BlockPos> handle) implements CustomPacketPayload {
+public record Hold(int which, boolean holding, Optional<BlockPos> handle) implements CustomPacketPayload {
+    public static final int PUSHING = 2;
+
+    /** Server to the holder's game: how much of a pull on a handle moves them rather than its ship. */
+    public record Heft(float share) implements CustomPacketPayload {
+        public static final Type<Heft> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "heft"));
+        public static final StreamCodec<ByteBuf, Heft> CODEC = ByteBufCodecs.FLOAT.map(Heft::new, Heft::share);
+        /** As last heard, on the client. */
+        public static volatile float mine = 1f;
+
+        @Override
+        public Type<Heft> type() {
+            return TYPE;
+        }
+    }
+
     public static final Type<Hold> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "hold"));
     public static final StreamCodec<ByteBuf, Hold> CODEC = StreamCodec.composite(
-        ByteBufCodecs.BOOL, Hold::offhand, ByteBufCodecs.BOOL, Hold::holding,
+        ByteBufCodecs.VAR_INT, Hold::which, ByteBufCodecs.BOOL, Hold::holding,
         ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Hold::handle, Hold::new);
 
     /** Server: which hands of each player are holding on. */
-    private static final Map<UUID, Set<InteractionHand>> HOLDING = new HashMap<>();
+    private static final Map<UUID, Set<Integer>> HOLDING = new HashMap<>();
 
     @Override
     public Type<Hold> type() {
@@ -42,6 +56,7 @@ public record Hold(boolean offhand, boolean holding, Optional<BlockPos> handle) 
         event.registrar("1").optional().playToServer(TYPE, CODEC, (hold, context) -> {
             if (context.player() instanceof ServerPlayer player) hold.apply(player);
         });
+        event.registrar("1").optional().playToClient(Heft.TYPE, Heft.CODEC, (heft, context) -> Heft.mine = heft.share());
     }
 
     static void registerEvents() {
@@ -55,13 +70,14 @@ public record Hold(boolean offhand, boolean holding, Optional<BlockPos> handle) 
     }
 
     private void apply(ServerPlayer player) {
-        InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        Set<InteractionHand> hands = HOLDING.computeIfAbsent(player.getUUID(), key -> EnumSet.noneOf(InteractionHand.class));
-        if (holding && player.isAlive() && !player.isSpectator()) hands.add(hand);
-        else hands.remove(hand);
+        if (which < 0 || which > PUSHING) return;
+        Set<Integer> hands = HOLDING.computeIfAbsent(player.getUUID(), key -> new java.util.HashSet<>());
+        if (holding && player.isAlive() && !player.isSpectator()) hands.add(which);
+        else hands.remove(which);
         if (hands.isEmpty()) HOLDING.remove(player.getUUID());
 
-        if (!Ships.PRESENT) return;
+        if (!Ships.PRESENT || which == PUSHING) return;
+        InteractionHand hand = which == 1 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         BlockPos pos = holding ? handle.filter(at -> player.level().isLoaded(at)
             && player.level().getBlockState(at).is(Surfaces.HANDLES)).orElse(null) : null;
         SableShips.holdHandle(player, hand, pos);

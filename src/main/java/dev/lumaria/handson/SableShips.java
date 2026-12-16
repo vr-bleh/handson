@@ -43,6 +43,9 @@ final class SableShips {
     /** At strength 5 a hand shoves a ship this heavy (in blocks of ordinary weight) as fast as it moves. */
     private static final double SHOVE_MASS = 20;
     private static final double HAND_RADIUS = 0.08;
+    /** A player weighs as much as this many blocks of ordinary weight. */
+    static final double PLAYER_MASS = 2;
+    private static final double GRAVITY = 9.81;
 
     /** Server: the handle each hand of each player holds. */
     private static final Map<UUID, Map<InteractionHand, BlockPos>> HANDLES = new HashMap<>();
@@ -107,11 +110,29 @@ final class SableShips {
         if (handle == null) hands.remove(hand);
         else hands.put(hand, handle);
         if (hands.isEmpty()) HANDLES.remove(player.getUUID());
+        else sendHeft(player, hands);
+    }
+
+    /** Tell the player's game how much of a pull moves them rather than the ship: the ship's share of the weight. */
+    private static void sendHeft(ServerPlayer player, Map<InteractionHand, BlockPos> hands) {
+        double heaviest = 0;
+        for (BlockPos pos : hands.values()) {
+            if (!(Sable.HELPER.getContaining(player.level(), pos) instanceof ServerSubLevel ship)) {
+                heaviest = Double.POSITIVE_INFINITY;
+                break;
+            }
+            MassData mass = ship.getMassTracker();
+            heaviest = Math.max(heaviest, mass == null || mass.isInvalid() ? Double.POSITIVE_INFINITY : mass.getMass());
+        }
+        float share = Double.isInfinite(heaviest) ? 1f : (float) (heaviest / (heaviest + PLAYER_MASS));
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, new Hold.Heft(share));
     }
 
     /**
-     * Before each physics step: a braced player's hand drags the handle (and its ship) along with
-     * it, as hard as their strength allows. Unbraced, they hang from it instead, which their own game does.
+     * Before each physics step: one pull, as hard as the player's strength allows, between the hand
+     * and the handle. With something under them to push from, the player stays put and only the ship
+     * moves. Hanging, they are pulled too (their own game does that, by its share of the weight) and
+     * their weight hangs on the ship, so whichever is heavier moves less.
      */
     private static void beforeStep(SubLevelPhysicsSystem system, double step) {
         ServerLevel level = system.getLevel();
@@ -119,7 +140,7 @@ final class SableShips {
         PhysicsPipeline pipeline = system.getPipeline();
         for (var entry : HANDLES.entrySet()) {
             if (!(level.getPlayerByUUID(entry.getKey()) instanceof ServerPlayer player) || !player.isAlive()) continue;
-            if (!Ships.braced(player) && !player.getAbilities().flying) continue;
+            boolean hanging = !Ships.braced(player) && !player.getAbilities().flying;
             double force = HANDLE_FORCE * Stats.of(player).strengthScale();
             for (var held : entry.getValue().entrySet()) {
                 BlockPos pos = held.getValue();
@@ -141,6 +162,11 @@ final class SableShips {
                     joint.setMotor(axis, 0.0, 0.0, 4.5, true, force);
                 }
                 JOINTS.add(joint);
+                if (hanging) {
+                    Vector3d down = ship.logicalPose().transformNormalInverse(new Vector3d(0, -1, 0), new Vector3d());
+                    pipeline.applyImpulse(ship, new Vector3d(bar.x, bar.y, bar.z),
+                        down.mul(PLAYER_MASS * GRAVITY * step / entry.getValue().size()));
+                }
             }
         }
     }
@@ -161,6 +187,7 @@ final class SableShips {
         SubLevelContainer container = SubLevelContainer.getContainer(level);
         if (container == null) return;
         Map<InteractionHand, BlockPos> holding = HANDLES.getOrDefault(player.getUUID(), Map.of());
+        if (!holding.isEmpty() && player.tickCount % 10 == 0) sendHeft(player, holding);
         for (InteractionHand hand : InteractionHand.values()) {
             Vec3 now = Hands.vrHand(player, hand);
             Vec3 before = last[hand.ordinal()];
