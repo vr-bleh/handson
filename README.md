@@ -4,15 +4,17 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.7.2)
+## Now (0.8.0)
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
 - Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
   gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
   and with its twist, and come to rest however they fall. In VR, hitting a disc does not take it (a throw would).
 - **Holding (prototype):** a disc in your VR hand is the same size as in the world and stays where you took hold of it (from the
   hotbar or a far grab it is held by the rim).
-- Take a held disc with your other hand to pass it over. (In two-handed VR, Visor's other hand is a hotbar slot;
-  the mod picks an empty one if none is set. Use `Hands.give` to put anything in a hand, or it can be lost.)
+- A held disc is the same object as a lying one, not an inventory item. Your own screen pins it to your hand,
+  so grabbing and letting go swap nothing. Reach for it with your other hand to pass it over.
+- Open your grip over your shoulder to put it in your inventory. A disc from the hotbar becomes a held object
+  when you squeeze.
 - VR hands are physical: they nudge and flick discs, and a disc can rest on a hand.
   It rebuilds Visor 0.6.1's own hand transforms to do this, so a Visor update may need `HeldDiscPose` updated.
 - **VR grab:** reach for a disc, or point at one up to 3 blocks away, with an empty hand; it gets an outline. Squeeze
@@ -27,7 +29,8 @@ Not yet reviewed line by line.
   `grab` is called on the server when a hand closes on it.
 - `dev.lumaria.handson.api.PhysicsEntity`: extend it for the physics (shape and motion are in `DiscBody`, an oval
   plate for now; positions are the middle of the object), `touch` for other things that shove it, throwing (`setDeltaMovement`) and
-  `pullTo(player, hand)`; `reachedHand` is called when it arrives.
+  `pullTo(player, hand)` (`reachedHand` is called when it arrives) and holding: `hold`, `release`, `inHand`; say
+  what putting it away does in `stow`.
 - `HeldGrip`: where a held object sits in the hand; `Grabbable.grab` is given it for a close grab.
 - `PlacedItem` is the worked example of all of these.
 - Grip handling lives in `client/VisorGrab` (client) and `Grip` (the packet the server checks).

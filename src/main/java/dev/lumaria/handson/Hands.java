@@ -11,6 +11,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
+import org.joml.Quaternionf;
 
 /** Where a player's hand is, with or without VR. */
 public final class Hands {
@@ -38,6 +39,12 @@ public final class Hands {
         if (!player.getItemInHand(hand).isEmpty()) return false;
         player.setItemInHand(hand, stack);
         return !player.getItemInHand(hand).isEmpty();
+    }
+
+    /** How the hand is turned; without VR, the way the player faces. */
+    public static Quaternionf rotation(ServerPlayer player, InteractionHand hand) {
+        Quaternionf tracked = ModList.get().isLoaded("visor") ? VisorHands.handRotation(player, hand) : null;
+        return tracked != null ? tracked : new Quaternionf().rotationY((float) Math.toRadians(-player.getYRot()));
     }
 
     /** The tracked hand in VR, otherwise a spot just in front of the chest. */

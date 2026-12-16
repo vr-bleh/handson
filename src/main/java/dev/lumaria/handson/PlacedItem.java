@@ -53,7 +53,10 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public boolean canGrab(Player player, InteractionHand hand) {
-        return !isRemoved() && !player.isSpectator() && player.getItemInHand(hand).isEmpty();
+        if (isRemoved() || player.isSpectator() || !player.getItemInHand(hand).isEmpty()) return false;
+        // A free hand may take it from the other one, but not from another player.
+        InteractionHand other = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        return (!isHeld() || isHeldBy(player, other)) && PhysicsEntity.inHand(player, hand) == null;
     }
 
     @Override
@@ -63,7 +66,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public void grab(ServerPlayer player, InteractionHand hand, HeldGrip grip) {
-        if (position().distanceTo(Hands.position(player, hand)) <= TOUCHING) take(player, hand, grip);
+        double distance = position().distanceTo(Hands.position(player, hand));
+        if (grip != null && (isHeld() || distance <= 1)) hold(player, hand, grip);
+        else if (isHeld() || distance <= TOUCHING) hold(player, hand, HeldGrip.byTheRim());
         else pullTo(player, hand);
     }
 
@@ -75,11 +80,22 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     @Override
     protected void reachedHand(ServerPlayer player, InteractionHand hand) {
         // If the hand was filled on the way, it just drops.
-        if (player.getItemInHand(hand).isEmpty()) take(player, hand);
+        if (canGrab(player, hand)) hold(player, hand, HeldGrip.byTheRim());
+    }
+
+    @Override
+    public void stow(ServerPlayer player) {
+        if (player.getInventory().add(getItem().copy())) {
+            playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);
+            discard();
+        } else {
+            release();
+        }
     }
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
+        if (isHeld()) return InteractionResult.PASS;
         if (!level().isClientSide) take(player, hand);
         return InteractionResult.sidedSuccess(level().isClientSide);
     }
@@ -88,23 +104,15 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     public boolean hurt(DamageSource source, float amount) {
         // Only a player can knock it loose, so explosions and fire leave it alone. In VR the swing of a
         // throw would count as a hit, so there the grip and the use button are the only ways.
-        if (!(source.getDirectEntity() instanceof Player player) || isRemoved() || Hands.isVR(player)) return false;
+        if (!(source.getDirectEntity() instanceof Player player) || isRemoved() || isHeld() || Hands.isVR(player)) return false;
         if (!level().isClientSide) take(player, InteractionHand.MAIN_HAND);
         return true;
     }
 
     private void take(Player player, InteractionHand hand) {
-        take(player, hand, null);
-    }
-
-    private void take(Player player, InteractionHand hand, HeldGrip grip) {
         if (isRemoved() || player.isSpectator()) return;
         ItemStack stack = getItem().copy();
-        if (grip != null) stack.set(HandsOn.GRIP.get(), grip);
-        if (!Hands.give(player, hand, stack)) {
-            stack.remove(HandsOn.GRIP.get());
-            if (!player.getInventory().add(stack)) return;
-        }
+        if (!Hands.give(player, hand, stack) && !player.getInventory().add(stack)) return;
         playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);
         discard();
     }

@@ -1,6 +1,8 @@
 package dev.lumaria.handson.test;
 
 import dev.lumaria.handson.Grip;
+import dev.lumaria.handson.Hands;
+import dev.lumaria.handson.api.PhysicsEntity;
 import dev.lumaria.handson.HandsOn;
 import dev.lumaria.handson.PlacedItem;
 import java.util.List;
@@ -135,10 +137,9 @@ public class PlacingTests {
         ServerPlayer player = player(helper, false);
         PlacedItem placed = spawn(helper);
         new Grip(false, placed.getId()).apply(player);
-        helper.assertTrue(player.getMainHandItem().isEmpty(), "appeared in the hand at once");
-        helper.succeedWhen(() -> {
-            helper.assertTrue(player.getMainHandItem().is(Items.MUSIC_DISC_CAT) && placed.isRemoved(), "never arrived");
-        });
+        helper.assertTrue(!placed.isHeld(), "in the hand at once");
+        helper.succeedWhen(() -> helper.assertTrue(
+            placed.isHeldBy(player, InteractionHand.MAIN_HAND) && !placed.isRemoved(), "never arrived"));
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -319,19 +320,18 @@ public class PlacingTests {
     public static void keepsTheSpotItWasGrabbedBy(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
         PlacedItem placed = spawn(helper);
-        Vec3 hand = dev.lumaria.handson.Hands.position(player, InteractionHand.MAIN_HAND);
+        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
         placed.setPos(hand.x, hand.y, hand.z);
         Quaternionf turn = new Quaternionf().rotationZ(0.4f);
         new Grip(false, placed.getId(), new Vector3f(), new Vector3f(), Optional.of(new Vec3(0.1, 0.02, -0.05)), turn)
             .apply(player);
-        HeldGrip grip = player.getMainHandItem().get(HandsOn.GRIP.get());
-        helper.assertTrue(grip != null && Math.abs(grip.offset().x - 0.1f) < 0.001, "grip not kept: " + grip);
+        helper.assertTrue(placed.isHeldBy(player, InteractionHand.MAIN_HAND), "not held");
+        helper.assertTrue(Math.abs(placed.heldGrip().offset().x - 0.1f) < 0.001, "grip not kept");
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "turned into an item");
         Vec3 seen = player.getEyePosition().add(0.4, -0.2, 0);
         new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(seen), turn).apply(player);
-        List<PlacedItem> out = helper.getLevel().getEntitiesOfClass(PlacedItem.class, player.getBoundingBox().inflate(3),
-            item -> !item.isRemoved());
-        helper.assertTrue(out.size() == 1 && out.get(0).position().distanceTo(seen) < 0.001, "not where it was seen");
-        helper.assertTrue(out.get(0).getItem().get(HandsOn.GRIP.get()) == null, "grip left on a lying disc");
+        helper.assertTrue(!placed.isRemoved() && !placed.isHeld(), "not the same object let loose");
+        helper.assertTrue(placed.position().distanceTo(seen) < 0.001, "not where it was seen");
         helper.succeed();
     }
 
@@ -358,15 +358,49 @@ public class PlacingTests {
     @GameTest(template = "empty")
     public static void passesFromOneHandToTheOther(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
-        new Grip(true, Grip.FROM_OTHER_HAND, new Vector3f(), new Vector3f(), Optional.of(new Vec3(0.05, 0, -0.1)),
-            new Quaternionf()).apply(player);
-        helper.assertTrue(player.getMainHandItem().isEmpty(), "still in the first hand");
-        helper.assertTrue(player.getOffhandItem().is(Items.MUSIC_DISC_CAT), "not in the second");
-        helper.assertTrue(player.getOffhandItem().get(HandsOn.GRIP.get()) != null, "grip not set");
+        PlacedItem placed = spawn(helper);
+        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
+        placed.setPos(hand.x, hand.y, hand.z);
+        new Grip(false, placed.getId()).apply(player);
+        new Grip(true, placed.getId()).apply(player);
+        helper.assertTrue(placed.isHeldBy(player, InteractionHand.OFF_HAND), "not in the second hand");
+        helper.assertTrue(!placed.isHeldBy(player, InteractionHand.MAIN_HAND), "still in the first");
         // The first hand opening afterwards drops nothing.
         new Grip(false, Grip.LET_GO).apply(player);
-        helper.assertTrue(player.getOffhandItem().is(Items.MUSIC_DISC_CAT), "dropped by the other hand");
+        helper.assertTrue(placed.isHeldBy(player, InteractionHand.OFF_HAND), "dropped by the other hand");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void heldFollowsTheHandAndDropsWithoutOne(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
+        new Grip(false, Grip.TAKE_OUT).apply(player);
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "still an item");
+        PhysicsEntity placed = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(placed != null, "nothing held");
+        Vec3 before = placed.position();
+        player.teleportTo(player.getX() + 1, player.getY(), player.getZ());
+        helper.runAtTickTime(5, () -> {
+            helper.assertTrue(Math.abs(placed.getX() - before.x - 1) < 0.1, "did not follow: " + (placed.getX() - before.x));
+            player.setHealth(0);
+        });
+        helper.runAtTickTime(60, () -> {
+            helper.assertTrue(!placed.isHeld() && !placed.isRemoved(), "still held by the dead");
+            helper.assertTrue(Math.abs(placed.getY() - floorTop(helper)) < 0.2, "did not fall");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void canBePutAway(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
+        new Grip(false, Grip.TAKE_OUT).apply(player);
+        PhysicsEntity placed = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        new Grip(false, Grip.PUT_AWAY).apply(player);
+        helper.assertTrue(placed != null && placed.isRemoved(), "still out");
+        helper.assertTrue(player.getInventory().countItem(Items.MUSIC_DISC_CAT) == 1, "not exactly one in the inventory");
         helper.succeed();
     }
 

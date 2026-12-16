@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -17,6 +18,7 @@ import net.neoforged.fml.ModList;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -37,6 +39,27 @@ public abstract class PhysicsEntity extends Entity {
     /** Ticks of lying still before it stops being simulated. */
     private static final int SETTLE_TICKS = 8;
     private static final int PULL_LIMIT_TICKS = 30;
+    private static final EntityDataAccessor<Integer> HOLDER =
+        SynchedEntityData.defineId(PhysicsEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> HELD_OFFHAND =
+        SynchedEntityData.defineId(PhysicsEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Vector3f> HELD_OFFSET =
+        SynchedEntityData.defineId(PhysicsEntity.class, EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Quaternionf> HELD_TURN =
+        SynchedEntityData.defineId(PhysicsEntity.class, EntityDataSerializers.QUATERNION);
+
+    /** Where an object held on this computer is right now. */
+    public record Pose(Vec3 position, Quaternionf turn) {}
+
+    /** Set by the client: the pose of something its own player holds, else null. */
+    public static BiFunction<PhysicsEntity, Boolean, Pose> heldHere = (thing, forDrawing) -> null;
+
+    private UUID holder;
+    /* What this computer's player has just done, until the server says the same. */
+    private boolean guessOffhand;
+    private HeldGrip guessGrip;
+    private int guessHeld;
+    private int guessFree;
 
     private UUID puller;
     private InteractionHand pullHand;
@@ -68,6 +91,10 @@ public abstract class PhysicsEntity extends Entity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(AIRBORNE, false);
+        builder.define(HOLDER, -1);
+        builder.define(HELD_OFFHAND, false);
+        builder.define(HELD_OFFSET, new Vector3f());
+        builder.define(HELD_TURN, new Quaternionf());
         builder.define(ORIENTATION, new Quaternionf());
     }
 
@@ -126,6 +153,118 @@ public abstract class PhysicsEntity extends Entity {
     private boolean reaches(DiscBody.Ball ball) {
         Vec3 centre = new Vec3(ball.centre().x, ball.centre().y, ball.centre().z);
         return nearestPoint(centre, 1f).distanceTo(centre) < ball.radius() + ball.velocity().length();
+    }
+
+    /** Server: it stays in this hand, at this grip, until {@link #release}. */
+    public void hold(ServerPlayer player, InteractionHand hand, HeldGrip grip) {
+        stopPull();
+        holder = player.getUUID();
+        entityData.set(HELD_OFFHAND, hand == InteractionHand.OFF_HAND);
+        entityData.set(HELD_OFFSET, new Vector3f(grip.offset()));
+        entityData.set(HELD_TURN, new Quaternionf(grip.turn()));
+        entityData.set(HOLDER, player.getId());
+        setDeltaMovement(Vec3.ZERO);
+        wake();
+        followHand(player);
+    }
+
+    /** Server: the hand let go. It is loose again, where it is. */
+    public void release() {
+        holder = null;
+        entityData.set(HOLDER, -1);
+        wake();
+    }
+
+    /** Whether any hand has it, as far as this computer knows. */
+    public boolean isHeld() {
+        if (!level().isClientSide) return holder != null;
+        if (guessFree > 0) return false;
+        return guessHeld > 0 || entityData.get(HOLDER) != -1;
+    }
+
+    public boolean isHeldBy(Player player, InteractionHand hand) {
+        boolean offhand = hand == InteractionHand.OFF_HAND;
+        if (!level().isClientSide) {
+            return player.getUUID().equals(holder) && entityData.get(HELD_OFFHAND) == offhand;
+        }
+        if (guessFree > 0) return false;
+        if (guessHeld > 0) return player.isLocalPlayer() && guessOffhand == offhand;
+        return entityData.get(HOLDER) == player.getId() && entityData.get(HELD_OFFHAND) == offhand;
+    }
+
+    public HeldGrip heldGrip() {
+        if (level().isClientSide && guessHeld > 0) return guessGrip;
+        return new HeldGrip(new Vector3f(entityData.get(HELD_OFFSET)), new Quaternionf(entityData.get(HELD_TURN)));
+    }
+
+    /** What that hand is holding, or null. */
+    public static PhysicsEntity inHand(Player player, InteractionHand hand) {
+        List<PhysicsEntity> held = player.level().getEntitiesOfClass(PhysicsEntity.class,
+            player.getBoundingBox().inflate(8), thing -> !thing.isRemoved() && thing.isHeldBy(player, hand));
+        return held.isEmpty() ? null : held.get(0);
+    }
+
+    /** Client: show it in the hand at once, without waiting to hear back. */
+    public void guessHeld(InteractionHand hand, HeldGrip grip) {
+        guessOffhand = hand == InteractionHand.OFF_HAND;
+        guessGrip = grip;
+        guessHeld = 10;
+        guessFree = 0;
+    }
+
+    /** Client: fly off from here at once, without waiting to hear back. */
+    public void guessReleased(Pose from, Vec3 velocity) {
+        guessHeld = 0;
+        guessFree = 10;
+        setPos(from.position());
+        setDeltaMovement(velocity);
+        shown.set(from.turn());
+        shownBefore.set(from.turn());
+    }
+
+    /** Server: put it away, in that player's inventory. */
+    public abstract void stow(ServerPlayer player);
+
+    private void followHand(ServerPlayer player) {
+        InteractionHand hand = entityData.get(HELD_OFFHAND) ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        Quaternionf turn = Hands.rotation(player, hand);
+        Vec3 at = Hands.position(player, hand).add(new Vec3(turn.transform(new Vector3f(entityData.get(HELD_OFFSET)))));
+        setPos(at);
+        entityData.set(ORIENTATION, turn.mul(entityData.get(HELD_TURN), new Quaternionf()).normalize());
+        entityData.set(AIRBORNE, false);
+    }
+
+    private void tickHeld() {
+        ServerPlayer player = level().getServer().getPlayerList().getPlayer(holder);
+        if (player == null && level().getPlayerByUUID(holder) instanceof ServerPlayer found) player = found;
+        touches.clear();
+        // Gone or dead: it is dropped where it was. Moved to another world: it goes along.
+        if (player == null || !player.isAlive() || player.isSpectator()) release();
+        else if (player.level() != level()) stow(player);
+        else followHand(player);
+    }
+
+    /** Client side of a held or just released object; false if it should follow the server as usual. */
+    private boolean tickGuess() {
+        if (guessHeld > 0) guessHeld--;
+        Pose here = heldHere.apply(this, false);
+        if (here != null) {
+            setPos(here.position());
+            shown.set(here.turn());
+            shownBefore.set(here.turn());
+            lerpSteps = 0;
+            return true;
+        }
+        if (guessFree <= 0) return false;
+        if (entityData.get(HOLDER) == -1) {
+            guessFree = 0;
+            return false;
+        }
+        guessFree--;
+        setDeltaMovement(getDeltaMovement().add(0, -DiscBody.GRAVITY, 0));
+        setPos(ahead(getX(), getY(), getZ()));
+        lerpSteps = 0;
+        return true;
     }
 
     /** Server: move it on one tick now. Used for a throw, before it joins the world. */
@@ -189,6 +328,11 @@ public abstract class PhysicsEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
+        if (level().isClientSide && tickGuess()) return;
+        if (!level().isClientSide && holder != null) {
+            tickHeld();
+            return;
+        }
         if (level().isClientSide) {
             touches.clear();
             shownBefore.set(shown);
@@ -332,6 +476,7 @@ public abstract class PhysicsEntity extends Entity {
 
     @Override
     public boolean isPickable() {
-        return !isRemoved();
+        // In a hand it is not in the way of pointing at blocks or other things.
+        return !isRemoved() && !isHeld();
     }
 }

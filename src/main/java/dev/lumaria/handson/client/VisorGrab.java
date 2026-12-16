@@ -2,7 +2,6 @@ package dev.lumaria.handson.client;
 
 import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
-import dev.lumaria.handson.api.DiscBody;
 import dev.lumaria.handson.api.Grabbable;
 import dev.lumaria.handson.api.HeldGrip;
 import dev.lumaria.handson.api.PhysicsEntity;
@@ -18,7 +17,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -27,19 +25,18 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.vmstudio.visor.api.VisorAPI;
 import org.vmstudio.visor.api.client.VRStateMode;
 import org.vmstudio.visor.api.client.events.input.ActionButtonVREvent;
-import org.vmstudio.visor.api.server.VRServerSettings;
+import org.vmstudio.visor.api.client.player.pose.PlayerPoseType;
 import org.vmstudio.visor.api.common.HandType;
 import org.vmstudio.visor.api.common.addon.VisorAddon;
 import org.vmstudio.visor.api.common.eventbus.listener.VREventHandler;
 import org.vmstudio.visor.api.common.eventbus.listener.VREventListener;
 import org.vmstudio.visor.api.common.player.VRPose;
 import org.joml.Quaternionf;
-import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
  * Grabbing with the controller. The grip normally opens Visor's hotbar; it is only claimed
- * when the hand is empty and reaching for something {@link Grabbable}, or holds a placeable item.
+ * when the hand is empty and reaching for or holding something {@link Grabbable}, or has a placeable item.
  */
 public final class VisorGrab implements VisorAddon, VREventListener {
     private static final double TOUCH = 0.35;
@@ -52,36 +49,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     private final Map<HandType, Deque<Vec3>> trail = new EnumMap<>(HandType.class);
     private final Map<HandType, Deque<Quaternionf>> angles = new EnumMap<>(HandType.class);
 
-    /** Messages waiting for Visor to tell the server about a newly chosen hotbar slot. */
-    private final Deque<Grip> waiting = new ArrayDeque<>();
-    private int waitTicks;
-
-    private void send(Grip grip) {
-        if (waitTicks > 0 || !waiting.isEmpty()) waiting.addLast(grip);
-        else PacketDistributor.sendToServer(grip);
-    }
-
-    /**
-     * The other hand holds whichever hotbar slot Visor has for it, and sometimes that is none.
-     * Choose an empty one; false if there is no room.
-     */
-    private boolean readyToHold(LocalPlayer player, HandType hand) {
-        if (hand != HandType.OFFHAND || !VRServerSettings.isTwoHandedVR()) return true;
-        var local = VisorAPI.client().getVRLocalPlayer();
-        if (local == null) return false;
-        int slot = local.getOffhandSlot();
-        int selected = player.getInventory().selected;
-        if (slot >= 0 && slot != selected && player.getInventory().getItem(slot).isEmpty()) return true;
-        for (int i = 0; i < 9; i++) {
-            if (i != selected && player.getInventory().getItem(i).isEmpty()) {
-                local.setOffhandSlot(i);
-                waitTicks = 3;
-                return true;
-            }
-        }
-        return false;
-    }
-
     static void register() {
         VisorAPI.registerAddon(new VisorGrab());
     }
@@ -89,6 +56,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     @Override
     public void onAddonLoad() {
         VisorAPI.eventBus().registerListener(this, this);
+        PhysicsEntity.heldHere = VisorGrab::heldPose;
         VisorAPI.addonManager().getRegistries().itemPoses().registerComponent(new HeldDiscPose(this));
         NeoForge.EVENT_BUS.addListener(this::outline);
         com.mojang.logging.LogUtils.getLogger().info("Hands On: grip grabbing registered with Visor");
@@ -123,26 +91,72 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             if (player.getItemInHand(mcHand).is(HandsOn.PLACEABLE)) {
                 claimed.add(hand);
                 event.setCanceled(true);
+                send(new Grip(offhand, Grip.TAKE_OUT));
             } else if (player.getItemInHand(mcHand).isEmpty()) {
-                // Something in the other hand comes before anything lying around.
-                Grip taken = fromOtherHand(player, offhand, hand);
-                if (taken != null && readyToHold(player, hand)) {
-                    claimed.add(hand);
-                    event.setCanceled(true);
-                    send(taken);
-                    return;
+                if (PhysicsEntity.inHand(player, mcHand) == null) {
+                    Entity item = target(player, hand);
+                    if (item == null) return;
+                    send(closing(offhand, hand, item));
                 }
-                Entity item = target(player, hand);
-                if (item == null || !readyToHold(player, hand)) return;
                 claimed.add(hand);
                 event.setCanceled(true);
-                send(closing(offhand, hand, item));
             }
         } else if (claimed.remove(hand)) {
             event.setCanceled(true);
-            // Opening the grip lets go of whatever we were holding, at the speed the hand had.
-            send(opening(offhand, hand, player.getItemInHand(mcHand)));
+            letGo(player, hand, mcHand, offhand);
         }
+    }
+
+    private static void send(Grip grip) {
+        PacketDistributor.sendToServer(grip);
+    }
+
+    /** Opening the grip: put it away over the shoulder, else let it go as fast as the hand was. */
+    private void letGo(LocalPlayer player, HandType type, InteractionHand hand, boolean offhand) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        PhysicsEntity held = PhysicsEntity.inHand(player, hand);
+        if (local == null || local.getPoseData() == null) {
+            send(new Grip(offhand, Grip.LET_GO, speed(type), spin(type)));
+            return;
+        }
+        VRPose pose = local.getPoseData().getHand(type);
+        if (held != null && overShoulder(local.getPoseData().getHmd(), pose.getPositionVec3())) {
+            send(new Grip(offhand, Grip.PUT_AWAY));
+            return;
+        }
+        Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
+        HeldGrip grip = held != null ? held.heldGrip() : HeldGrip.byTheRim();
+        Vec3 at = pose.getPositionVec3().add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
+        Quaternionf facing = turn.mul(grip.turn(), new Quaternionf());
+        Vector3f velocity = speed(type);
+        send(new Grip(offhand, Grip.LET_GO, velocity, spin(type), Optional.of(at), facing));
+        if (held != null) held.guessReleased(new PhysicsEntity.Pose(at, facing), new Vec3(velocity));
+    }
+
+    /** Behind the head and about as high. */
+    private static boolean overShoulder(VRPose head, Vec3 hand) {
+        Vec3 ahead = head.getDirectionVec3().multiply(1, 0, 1).normalize();
+        Vec3 from = hand.subtract(head.getPositionVec3());
+        return from.dot(ahead) < -0.03 && from.y > -0.3 && from.length() < 0.6;
+    }
+
+    /** Where something this player holds is, pinned to the hand with no delay. */
+    private static PhysicsEntity.Pose heldPose(PhysicsEntity thing, boolean forDrawing) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (player == null || local == null) return null;
+        for (HandType type : HandType.values()) {
+            InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            if (!thing.isHeldBy(player, hand)) continue;
+            var poses = local.getPoseData(forDrawing ? PlayerPoseType.RENDER : PlayerPoseType.TICK);
+            if (poses == null) return null;
+            VRPose pose = poses.getHand(type);
+            Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
+            HeldGrip grip = thing.heldGrip();
+            Vec3 at = pose.getPositionVec3().add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
+            return new PhysicsEntity.Pose(at, turn.mul(grip.turn(), new Quaternionf()));
+        }
+        return null;
     }
 
     /** Within this of its surface, a hand takes it where it is instead of by the usual grip. */
@@ -161,49 +175,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         Vec3 middle = thing.position().subtract(touched);
         HeldGrip grip = HeldGrip.from(middle.toVector3f(), thing.getOrientation(1f),
             pose.getRotation().getNormalizedRotation(new Quaternionf()));
+        thing.guessHeld(offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, grip);
         return new Grip(offhand, item.getId(), new Vector3f(), new Vector3f(),
             Optional.of(new Vec3(grip.offset())), grip.turn());
-    }
-
-    /** Taking what the other hand holds, if this hand is at it; null if it is not. */
-    private Grip fromOtherHand(LocalPlayer player, boolean offhand, HandType type) {
-        HandType other = type == HandType.MAIN ? HandType.OFFHAND : HandType.MAIN;
-        ItemStack held = player.getItemInHand(other == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
-        var local = VisorAPI.client().getVRLocalPlayer();
-        if (!held.is(HandsOn.PLACEABLE) || local == null || local.getPoseData() == null) return null;
-
-        VRPose holder = local.getPoseData().getHand(other);
-        Quaternionf holderTurn = holder.getRotation().getNormalizedRotation(new Quaternionf());
-        HeldGrip grip = held.getOrDefault(HandsOn.GRIP.get(), HeldGrip.byTheRim());
-        Vec3 middle = holder.getPositionVec3().add(new Vec3(holderTurn.transform(new Vector3f(grip.offset()))));
-        Quaternionf turned = holderTurn.mul(grip.turn(), new Quaternionf());
-
-        DiscBody shape = DiscBody.disc();
-        shape.position.set(middle.x, middle.y, middle.z);
-        shape.orientation.set(turned);
-        VRPose taker = local.getPoseData().getHand(type);
-        Vec3 hand = taker.getPositionVec3();
-        Vector3d point = shape.nearest(new Vector3d(hand.x, hand.y, hand.z));
-        Vec3 touched = new Vec3(point.x, point.y, point.z);
-        if (touched.distanceTo(hand) > IN_HAND) return null;
-
-        HeldGrip mine = HeldGrip.from(middle.subtract(touched).toVector3f(), turned,
-            taker.getRotation().getNormalizedRotation(new Quaternionf()));
-        return new Grip(offhand, Grip.FROM_OTHER_HAND, new Vector3f(), new Vector3f(),
-            Optional.of(new Vec3(mine.offset())), mine.turn());
-    }
-
-    /** Letting go: where the held object is on this screen, and how the hand was moving. */
-    private Grip opening(boolean offhand, HandType type, ItemStack held) {
-        var local = VisorAPI.client().getVRLocalPlayer();
-        if (local == null || local.getPoseData() == null) {
-            return new Grip(offhand, Grip.LET_GO, speed(type), spin(type));
-        }
-        VRPose pose = local.getPoseData().getHand(type);
-        Quaternionf hand = pose.getRotation().getNormalizedRotation(new Quaternionf());
-        HeldGrip grip = held.getOrDefault(HandsOn.GRIP.get(), HeldGrip.byTheRim());
-        Vec3 at = pose.getPositionVec3().add(new Vec3(hand.transform(new Vector3f(grip.offset()))));
-        return new Grip(offhand, Grip.LET_GO, speed(type), spin(type), Optional.of(at), hand.mul(grip.turn()));
     }
 
     private Vector3f speed(HandType hand) {
@@ -241,6 +215,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             double score;
             if (distance <= TOUCH) {
                 score = distance;
+            } else if (item instanceof PhysicsEntity thing && thing.isHeld()) {
+                // Take it from the other hand by reaching for it, never by pointing.
+                continue;
             } else {
                 double along = to.dot(aim);
                 double off = to.subtract(aim.scale(along)).length();
@@ -256,12 +233,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     }
 
     private void outline(ClientTickEvent.Post tick) {
-        if (waitTicks > 0) {
-            waitTicks--;
-        } else {
-            while (!waiting.isEmpty()) PacketDistributor.sendToServer(waiting.removeFirst());
-        }
-
         outlined.forEach(item -> item.setHighlighted(false));
         outlined.clear();
         LocalPlayer player = Minecraft.getInstance().player;
@@ -280,7 +251,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             Deque<Quaternionf> turns = angles.computeIfAbsent(type, key -> new ArrayDeque<>());
             turns.addLast(local.getPoseData().getHand(type).getRotation().getNormalizedRotation(new Quaternionf()));
             if (turns.size() > 4) turns.removeFirst();
-            if (target(player, type) instanceof Grabbable item) {
+            Entity pointed = target(player, type);
+            if (pointed instanceof Grabbable item && !(pointed instanceof PhysicsEntity thing && thing.isHeld())) {
                 item.setHighlighted(true);
                 outlined.add(item);
             }

@@ -2,6 +2,7 @@ package dev.lumaria.handson;
 
 import dev.lumaria.handson.api.Grabbable;
 import dev.lumaria.handson.api.HeldGrip;
+import dev.lumaria.handson.api.PhysicsEntity;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -29,8 +30,10 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     implements CustomPacketPayload {
     /** Used as the target when the grip opens. */
     public static final int LET_GO = -1;
-    /** Used as the target when this hand takes what the other one is holding. */
-    public static final int FROM_OTHER_HAND = -2;
+    /** Used as the target when a hand squeezes an item from the inventory: it becomes a held object. */
+    public static final int TAKE_OUT = -3;
+    /** Used as the target when the grip opens over the shoulder: put the object away. */
+    public static final int PUT_AWAY = -4;
     private static final double FASTEST_THROW = 1.5;
     private static final float FASTEST_SPIN = 1.2f;
 
@@ -74,7 +77,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
     static void register(RegisterPayloadHandlersEvent event) {
         // Optional, so a server without the mod can still be joined.
-        event.registrar("4").optional().playToServer(TYPE, CODEC, (grip, context) -> {
+        event.registrar("5").optional().playToServer(TYPE, CODEC, (grip, context) -> {
             if (context.player() instanceof ServerPlayer player) grip.apply(player);
         });
     }
@@ -83,8 +86,13 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     public void apply(ServerPlayer player) {
         if (player.isSpectator() || !player.isAlive()) return;
         InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        if (target == FROM_OTHER_HAND) {
-            passOver(player, hand);
+        if (target == TAKE_OUT) {
+            takeOut(player, hand);
+            return;
+        }
+        if (target == PUT_AWAY) {
+            PhysicsEntity thing = PhysicsEntity.inHand(player, hand);
+            if (thing != null) thing.stow(player);
             return;
         }
         if (target != LET_GO) {
@@ -99,31 +107,49 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         for (Entity entity : player.level().getEntities(player, new AABB(player.blockPosition()).inflate(8))) {
             if (entity instanceof Grabbable grabbable) grabbable.letGo(player, hand);
         }
+        PhysicsEntity thing = PhysicsEntity.inHand(player, hand);
+        if (thing != null) {
+            thing.release();
+            Quaternionf facing = thing.getOrientation();
+            if (seen(player)) {
+                thing.setPos(at.get());
+                facing = new Quaternionf(turn).normalize();
+            }
+            fling(player, thing, facing);
+            return;
+        }
+
+        // Still an item: drop one out of the hand.
         ItemStack held = player.getItemInHand(hand);
         if (!held.is(HandsOn.PLACEABLE)) return;
-        HeldGrip grip = held.getOrDefault(HandsOn.GRIP.get(), HeldGrip.byTheRim());
+        HeldGrip grip = HeldGrip.byTheRim();
+        Quaternionf handTurn = Hands.rotation(player, hand);
+        Vec3 spot = seen(player) ? at.get() : Hands.isVR(player)
+            ? Hands.position(player, hand).add(new Vec3(handTurn.transform(new Vector3f(grip.offset()))))
+            : HandsOn.lookedAt(player).add(0, 0.03, 0);
+        Quaternionf facing = seen(player) ? new Quaternionf(turn).normalize()
+            : Hands.isVR(player) ? handTurn.mul(grip.turn()) : null;
+        HandsOn.place(player, held.split(1), spot, placed -> {
+            fling(player, placed, facing);
+            // By the time it is seen, the hand has moved on: start it a tick along its way.
+            if (velocity.length() > 0.25) placed.stepAhead();
+        });
+    }
 
-        // Where it appears: where the player saw it, else worked out from the hand here.
-        Vec3 spot = null;
-        Quaternionf turned = null;
-        if (at.isPresent() && turn.isFinite() && at.get().distanceToSqr(player.getEyePosition()) <= 9) {
-            spot = at.get();
-            turned = new Quaternionf(turn).normalize();
-        } else if (ModList.get().isLoaded("visor")) {
-            Vec3 tracked = VisorHands.handPosition(player, hand);
-            Quaternionf handTurn = VisorHands.handRotation(player, hand);
-            if (tracked != null && handTurn != null) {
-                spot = tracked.add(new Vec3(handTurn.transform(new Vector3f(grip.offset()))));
-                turned = handTurn.mul(grip.turn());
-            }
-        }
-        Vec3 where = spot != null ? spot : HandsOn.lookedAt(player).add(0, 0.03, 0);
-        Quaternionf facing = turned;
-        HandsOn.place(player, held.split(1), where, placed -> fling(player, placed, facing));
+    /** Whether the client said where it saw the object, somewhere a hand could be. */
+    private boolean seen(ServerPlayer player) {
+        return at.isPresent() && turn.isFinite() && at.get().distanceToSqr(player.getEyePosition()) <= 9;
+    }
+
+    private void takeOut(ServerPlayer player, InteractionHand hand) {
+        ItemStack held = player.getItemInHand(hand);
+        if (!held.is(HandsOn.PLACEABLE) || PhysicsEntity.inHand(player, hand) != null) return;
+        HandsOn.place(player, held.split(1), Hands.position(player, hand),
+            placed -> placed.hold(player, hand, HeldGrip.byTheRim()));
     }
 
     /** Give a just-released object the angle and motion the hand had. */
-    private void fling(ServerPlayer player, PlacedItem placed, Quaternionf turned) {
+    private void fling(ServerPlayer player, PhysicsEntity placed, Quaternionf turned) {
         placed.justReleasedBy(player);
         Vec3 throwing = new Vec3(velocity);
         if (!Double.isFinite(throwing.lengthSqr()) || !spin.isFinite()) return;
@@ -140,8 +166,6 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         if (turning.length() > FASTEST_SPIN) turning.normalize(FASTEST_SPIN);
         placed.setTumble(turned != null ? turned : placed.getOrientation(), turning);
         placed.standIfNearlyUpright();
-        // By the time it is seen, the hand has moved on: start it a tick along its way.
-        if (speed > 0.25) placed.stepAhead();
     }
 
     /** The grip the client described, if it is within a hand's reach of the object's middle. */
@@ -150,15 +174,4 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             .map(offset -> new HeldGrip(offset.toVector3f(), new Quaternionf(turn).normalize())).orElse(null);
     }
 
-    private void passOver(ServerPlayer player, InteractionHand taking) {
-        InteractionHand other = taking == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        ItemStack held = player.getItemInHand(other);
-        if (!held.is(HandsOn.PLACEABLE) || !player.getItemInHand(taking).isEmpty()) return;
-        ItemStack passed = held.copyWithCount(1);
-        HeldGrip grip = described();
-        if (grip != null) passed.set(HandsOn.GRIP.get(), grip);
-        else passed.remove(HandsOn.GRIP.get());
-        // Only take it from the first hand once the second really has it.
-        if (Hands.give(player, taking, passed)) held.shrink(1);
-    }
 }
