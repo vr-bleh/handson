@@ -22,19 +22,18 @@ public final class HandBody {
         List<AABB> in(AABB region);
     }
 
-    /** Further than this from the real hand, give up and jump to it. */
-    private static final double LOST = 0.9;
+    /** Further than this from the real hand it is stranded, and comes back by way of the body. */
+    private static final double STRANDED = 0.8;
 
     private final Vector3d at = new Vector3d();
     private boolean placed;
+    private boolean held;
+    private boolean returning;
 
-    /** The hand itself, and the forearm running back from it. */
-    public static List<Part> arm(Quaternionf turn) {
+    /** Just the hand: the arm behind it bends out of the way by itself ({@link Arm}). */
+    public static List<Part> hand() {
         List<Part> parts = new ArrayList<>();
-        Vector3f back = turn.transform(new Vector3f(0, 0, 1));
-        parts.add(new Part(new Vector3d(), 0.06));
-        parts.add(new Part(new Vector3d(back).mul(0.13), 0.055));
-        parts.add(new Part(new Vector3d(back).mul(0.26), 0.06));
+        parts.add(new Part(new Vector3d(), 0.055));
         return parts;
     }
 
@@ -51,19 +50,57 @@ public final class HandBody {
         }
     }
 
-    /** Move towards where the controller is, and answer where the hand can actually be. */
-    public Vector3d follow(Boxes world, Vector3d real, List<Part> parts) {
-        if (!placed || at.distance(real) > LOST) {
-            at.set(real);
+    /**
+     * Move towards the controller and answer where the hand can be. It is only ever moved, never
+     * placed: in open air it keeps up exactly, and after being held back it travels at most
+     * {@code speed} in one call. {@code home} is a point by the shoulder, on the body's side of
+     * any wall.
+     */
+    public Vector3d follow(Boxes world, Vector3d real, List<Part> parts, double speed, Vector3d home) {
+        if (!placed) {
+            at.set(home);
             placed = true;
+            sweep(world, real, parts, Double.MAX_VALUE);
         }
-        // In small steps, pushing back out after each, so it cannot skip through a thin wall.
-        int steps = (int) Math.max(1, Math.min(60, Math.ceil(at.distance(real) / 0.02)));
-        for (int step = 0; step < steps; step++) {
-            at.add(new Vector3d(real).sub(at).div(steps - step));
-            pushOut(world, parts);
-        }
+        if (at.distance(real) > STRANDED && held) returning = true;
+        if (returning && at.distance(home) < 0.2) returning = false;
+        sweep(world, returning ? home : real, parts, held || returning ? speed : Double.MAX_VALUE);
+        held = at.distance(real) > 0.008;
         return new Vector3d(at);
+    }
+
+    private void sweep(Boxes world, Vector3d goal, List<Part> parts, double travel) {
+        double distance = Math.min(at.distance(goal), travel);
+        Vector3d way = goal.sub(at, new Vector3d());
+        if (way.lengthSquared() < 1.0e-12) {
+            pushOut(world, parts);
+            return;
+        }
+        Vector3d end = way.normalize(distance, new Vector3d()).add(at);
+        // In small steps, pushing back out after each, so it cannot skip through a thin wall.
+        int steps = (int) Math.max(1, Math.min(200, Math.ceil(distance / 0.02)));
+        // Every step is the same short length. Aiming each one at the goal would make a blocked hand's
+        // last step the whole way there, straight through whatever is in between.
+        Vector3d stride = end.sub(at, new Vector3d()).div(steps);
+        for (int step = 0; step < steps; step++) {
+            Vector3d before = new Vector3d(at);
+            at.add(stride);
+            pushOut(world, parts);
+            // If pushing out could not free the hand, it does not go there at all.
+            if (inside(world, parts.get(0))) at.set(before);
+        }
+    }
+
+    private boolean inside(Boxes world, Part part) {
+        Vector3d p = new Vector3d(at).add(part.from());
+        double r = part.radius() - 0.012;
+        for (AABB box : world.in(new AABB(p.x - r, p.y - r, p.z - r, p.x + r, p.y + r, p.z + r))) {
+            double dx = p.x - Math.max(box.minX, Math.min(box.maxX, p.x));
+            double dy = p.y - Math.max(box.minY, Math.min(box.maxY, p.y));
+            double dz = p.z - Math.max(box.minZ, Math.min(box.maxZ, p.z));
+            if (dx * dx + dy * dy + dz * dz < r * r) return true;
+        }
+        return false;
     }
 
     private void pushOut(Boxes world, List<Part> parts) {

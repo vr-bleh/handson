@@ -6,7 +6,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
-import org.joml.Vector3d;
 import org.vmstudio.visor.api.VisorAPI;
 import org.vmstudio.visor.api.common.HandType;
 import org.vmstudio.visor.api.common.player.VRPlayer;
@@ -28,22 +27,16 @@ final class VisorHands {
         return vr.getPoseData().getHand(type).getRotation().getNormalizedRotation(new Quaternionf());
     }
 
-    private static final double HAND_RADIUS = 0.06;
-
-    static void addBalls(ServerPlayer player, Vec3 at, List<DiscBody.Ball> into) {
+    static void addLimbs(ServerPlayer player, Vec3 at, List<DiscBody.Ball> into) {
         VRPlayer vr = VisorAPI.server().getVRPlayer(player);
         if (vr == null || vr.getPoseData() == null) return;
+        Vec3 head = vr.getPoseData().getHmd().getPositionVec3();
+        Vec3 facing = vr.getPoseData().getHmd().getDirectionVec3();
         for (HandType type : HandType.values()) {
-            Vec3 now = vr.getPoseData().getHand(type).getPositionVec3();
-            if (now.distanceToSqr(at) > 1) continue;
-            Vec3 moved = vr.getPoseDataPrevious() == null ? Vec3.ZERO
-                : now.subtract(vr.getPoseDataPrevious().getHand(type).getPositionVec3());
-            // A jump this big is a teleport or lost tracking, not a swipe.
-            if (moved.lengthSqr() > 2) moved = Vec3.ZERO;
-            // It pushes from where the hand really is, stopped at any surface.
-            now = Hands.stopped(player, type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND, now);
-            into.add(new DiscBody.Ball(new Vector3d(now.x, now.y, now.z), HAND_RADIUS,
-                new Vector3d(moved.x, moved.y, moved.z)));
+            InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            Vec3 tracked = vr.getPoseData().getHand(type).getPositionVec3();
+            if (tracked.distanceToSqr(at) > 1.5) continue;
+            into.addAll(Hands.arm(player, hand, tracked, head, facing));
         }
     }
 

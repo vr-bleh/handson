@@ -2,6 +2,8 @@ package dev.lumaria.handson.api;
 
 import dev.lumaria.handson.HandsOn;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import net.minecraft.world.phys.AABB;
 import org.joml.Quaterniond;
@@ -17,8 +19,16 @@ public final class DiscBody {
         AABB at(double x, double y, double z);
     }
 
-    /** Something round that moves on its own and shoves the plate, such as a hand. */
-    public record Ball(Vector3d centre, double radius, Vector3d velocity) {}
+    /** A rod with rounded ends that moves on its own and shoves plates: a hand, or a length of arm. */
+    public record Ball(Vector3d a, Vector3d b, double radius, Vector3d velocity) {
+        public Ball(Vector3d centre, double radius, Vector3d velocity) {
+            this(centre, centre, radius, velocity);
+        }
+
+        public Vector3d centre() {
+            return new Vector3d(a).add(b).mul(0.5);
+        }
+    }
 
     public static final double GRAVITY = 0.03;
     private static final double FRICTION = 0.5;
@@ -36,6 +46,14 @@ public final class DiscBody {
     private final Vector3d[] points;
     private final Vector3d inverseInertia;
     private boolean touching;
+    /** Moved by something else (a hand): it pushes but is not pushed, and does not fall. */
+    public boolean fixed;
+    /** How hard it falls, in blocks per tick per tick. */
+    public double gravity = GRAVITY;
+    /** Limbs and other movers that can touch it. */
+    public final List<Ball> limbs = new ArrayList<>();
+    /** Set when another plate that was moving ran into it. */
+    public boolean bumped;
 
     public DiscBody(double halfWidth, double halfHeight, double halfThickness) {
         this.halfWidth = halfWidth;
@@ -75,8 +93,10 @@ public final class DiscBody {
     }
 
     private static final class Contact {
-        Vector3d arm, normal, friction = new Vector3d();
-        /** How fast the thing touched is itself moving. */
+        /** What is pushed, and the plate it pushes against, or null for the world and limbs. */
+        DiscBody body, other;
+        Vector3d arm, otherArm, normal, friction = new Vector3d();
+        /** How fast a limb touched is itself moving. */
         Vector3d moving = new Vector3d();
         double depth, target, push;
     }
@@ -87,37 +107,213 @@ public final class DiscBody {
     }
 
     public void step(Solids solids, double gravity, List<Ball> balls) {
-        step(solids, gravity, balls, List.of());
+        this.gravity = gravity;
+        limbs.clear();
+        limbs.addAll(balls);
+        simulate(List.of(this), solids);
     }
 
-    /** {@code others} are plates it must not pass through; each of them minds this one in turn. */
-    public void step(Solids solids, double gravity, List<Ball> balls, List<DiscBody> others) {
-        touching = false;
-        double reach = velocity.length() + spin.length() * halfWidth + gravity;
-        for (Ball ball : balls) reach = Math.max(reach, ball.velocity().length());
-        for (DiscBody other : others) reach = Math.max(reach, other.velocity.length());
-        int slices = (int) Math.max(8, Math.min(48, Math.ceil(reach / 0.02)));
-        double dt = 1.0 / slices;
-        Vector3d[] previous = new Vector3d[points.length];
-        for (int slice = 0; slice < slices; slice++) {
-            for (int i = 0; i < points.length; i++) previous[i] = world(points[i]);
-            velocity.y -= gravity * dt;
-            position.fma(dt, velocity);
-            double turn = spin.length() * dt;
-            if (turn > 1.0e-9) {
-                Vector3d axis = new Vector3d(spin).normalize();
-                orientation.premul(new Quaterniond().fromAxisAngleRad(axis.x, axis.y, axis.z, turn)).normalize();
-            }
-            // Balls are where they were at this moment of the tick, so a fast swipe does not skip past.
-            double behind = 1 - (slice + 1) * dt;
-            collide(solids, previous, balls, others, behind);
+    /** Move several plates on by one tick, each pushing the others with its weight. */
+    public static void simulate(List<DiscBody> bodies, Solids solids) {
+        double reach = 0;
+        for (DiscBody body : bodies) {
+            body.touching = false;
+            body.bumped = false;
+            reach = Math.max(reach, body.velocity.length() + body.spin.length() * body.halfWidth + body.gravity);
+            for (Ball limb : body.limbs) reach = Math.max(reach, limb.velocity().length());
         }
-        velocity.mul(0.99);
-        spin.mul(touching ? 0.96 : 0.99);
+        int slices = (int) Math.max(8, Math.min(48, Math.ceil(reach / 0.015)));
+        double dt = 1.0 / slices;
+        // A carried plate is given where it ends up: start it where it began the tick.
+        for (DiscBody body : bodies) if (body.fixed) body.position.sub(body.velocity);
+        Vector3d[][] previous = new Vector3d[bodies.size()][];
+
+        for (int slice = 0; slice < slices; slice++) {
+            for (int b = 0; b < bodies.size(); b++) {
+                DiscBody body = bodies.get(b);
+                if (body.fixed) {
+                    body.position.fma(dt, body.velocity);
+                    continue;
+                }
+                if (previous[b] == null) previous[b] = new Vector3d[body.points.length];
+                for (int i = 0; i < body.points.length; i++) previous[b][i] = body.world(body.points[i]);
+                body.velocity.y -= body.gravity * dt;
+                body.position.fma(dt, body.velocity);
+                double turn = body.spin.length() * dt;
+                if (turn > 1.0e-9) {
+                    Vector3d axis = new Vector3d(body.spin).normalize();
+                    body.orientation.premul(new Quaterniond().fromAxisAngleRad(axis.x, axis.y, axis.z, turn)).normalize();
+                }
+            }
+            // Limbs are where they were at this moment of the tick, so a fast swipe does not skip past.
+            double behind = 1 - (slice + 1) * dt;
+            List<Contact> contacts = new ArrayList<>();
+            for (int b = 0; b < bodies.size(); b++) {
+                DiscBody body = bodies.get(b);
+                if (body.fixed) continue;
+                body.againstWorld(solids, previous[b], contacts);
+                body.againstLimbs(behind, contacts);
+                for (int o = 0; o < bodies.size(); o++) {
+                    if (o != b) body.against(bodies.get(o), contacts);
+                }
+            }
+            solve(contacts);
+        }
+        for (DiscBody body : bodies) {
+            if (body.fixed) continue;
+            body.velocity.mul(0.99);
+            body.spin.mul(body.touching ? 0.96 : 0.99);
+        }
     }
 
-    private Vector3d world(Vector3d local) {
-        return orientation.transform(local, new Vector3d()).add(position);
+    private static void solve(List<Contact> contacts) {
+        for (Contact c : contacts) {
+            c.body.touching = true;
+            double closing = relative(c).dot(c.normal);
+            // Bounce off the world; between plates and limbs just stop going further in.
+            c.target = c.other == null && c.moving.lengthSquared() == 0 && closing < -BOUNCE_FROM ? -BOUNCE * closing
+                : c.other == null ? c.moving.dot(c.normal) : 0;
+            if (c.other != null && closing < -0.02) {
+                c.other.bumped = true;
+                c.body.bumped = true;
+            }
+        }
+        for (int round = 0; round < 8; round++) {
+            for (Contact c : contacts) {
+                double along = c.other == null ? c.body.speedAt(c.arm).dot(c.normal) : relative(c).dot(c.normal);
+                double push = Math.max(0, c.push + (c.target - along) / weight(c, c.normal));
+                apply(c, new Vector3d(c.normal).mul(push - c.push));
+                c.push = push;
+                // And drag against sliding, no harder than it is pressed.
+                Vector3d sliding = relative(c);
+                sliding.fma(-sliding.dot(c.normal), c.normal);
+                double slide = sliding.length();
+                if (slide < 1.0e-9) continue;
+                Vector3d way = sliding.div(slide);
+                Vector3d total = new Vector3d(c.friction).fma(-slide / weight(c, way), way);
+                double limit = FRICTION * c.push;
+                if (total.length() > limit) total.normalize(limit);
+                apply(c, total.sub(c.friction, new Vector3d()));
+                c.friction = total;
+            }
+        }
+        // Lift each back out of whatever it sank into.
+        Map<DiscBody, Vector3d[]> out = new HashMap<>();
+        for (Contact c : contacts) {
+            boolean shared = c.other != null && !c.other.fixed;
+            Vector3d lift = new Vector3d(c.normal).mul(Math.max(0, c.depth - 0.002) * (shared ? 0.4 : 0.8));
+            Vector3d[] range = out.computeIfAbsent(c.body, key -> new Vector3d[] {new Vector3d(), new Vector3d()});
+            range[0].min(lift);
+            range[1].max(lift);
+        }
+        out.forEach((body, range) -> body.position.add(range[0]).add(range[1]));
+    }
+
+    /** How fast the two touching points are closing on each other. */
+    private static Vector3d relative(Contact c) {
+        Vector3d mine = c.body.speedAt(c.arm);
+        return mine.sub(c.other == null ? c.moving : c.other.speedAt(c.otherArm));
+    }
+
+    private static double weight(Contact c, Vector3d way) {
+        double sum = c.body.give(c.arm, way);
+        if (c.other != null && !c.other.fixed) sum += c.other.give(c.otherArm, way);
+        return sum;
+    }
+
+    private static void apply(Contact c, Vector3d push) {
+        c.body.impulse(c.arm, push);
+        if (c.other != null && !c.other.fixed) c.other.impulse(c.otherArm, push.negate(new Vector3d()));
+    }
+
+    private Contact contact(Vector3d point, Vector3d normal, double depth) {
+        Contact contact = new Contact();
+        contact.body = this;
+        contact.arm = point.sub(position, new Vector3d());
+        contact.normal = normal;
+        contact.depth = depth;
+        return contact;
+    }
+
+    private void againstWorld(Solids solids, Vector3d[] previous, List<Contact> contacts) {
+        for (int i = 0; i < points.length; i++) {
+            Vector3d point = world(points[i]);
+            AABB box = solids.at(point.x, point.y, point.z);
+            if (box == null) continue;
+            Contact contact = exit(solids, box, point, previous[i]);
+            contact.body = this;
+            contact.arm = point.sub(position, new Vector3d());
+            contacts.add(contact);
+        }
+    }
+
+    private void againstLimbs(double behind, List<Contact> contacts) {
+        for (Ball limb : limbs) {
+            Vector3d a = new Vector3d(limb.a()).fma(-behind, limb.velocity());
+            Vector3d b = new Vector3d(limb.b()).fma(-behind, limb.velocity());
+            // Closest points of the plate and the rod, by going back and forth between them.
+            Vector3d on = new Vector3d(a).add(b).mul(0.5);
+            Vector3d point = null;
+            for (int i = 0; i < 4; i++) {
+                point = nearest(on);
+                on = onSegment(a, b, point);
+            }
+            double distance = point.distance(on);
+            if (distance >= limb.radius()) continue;
+            Vector3d normal;
+            if (distance > 1.0e-6) {
+                normal = point.sub(on, new Vector3d()).div(distance);
+            } else {
+                normal = orientation.transform(new Vector3d(0, 0, 1));
+                if (normal.dot(position.sub(on, new Vector3d())) < 0) normal.negate();
+            }
+            Contact contact = contact(point, normal, Math.min(limb.radius() - distance, 0.05));
+            contact.moving = new Vector3d(limb.velocity());
+            contacts.add(contact);
+        }
+    }
+
+    private static Vector3d onSegment(Vector3d a, Vector3d b, Vector3d p) {
+        Vector3d along = b.sub(a, new Vector3d());
+        double length = along.lengthSquared();
+        double t = length < 1.0e-9 ? 0 : Math.max(0, Math.min(1, p.sub(a, new Vector3d()).dot(along) / length));
+        return along.mul(t).add(a);
+    }
+
+    /** How close counts as touching another plate. Plates are so thin that a margin is needed. */
+    private static final double SKIN = 0.012;
+
+    private void against(DiscBody other, List<Contact> contacts) {
+        if (position.distance(other.position) > halfWidth + other.halfWidth + SKIN) return;
+        Vector3d face = other.orientation.transform(new Vector3d(0, 0, 1));
+        // Which side of it this plate is on.
+        if (face.dot(position.sub(other.position, new Vector3d())) < 0) face.negate();
+        double reach = other.halfThickness + SKIN;
+        for (Vector3d local : points) {
+            Vector3d point = world(local);
+            Vector3d from = point.sub(other.position, new Vector3d());
+            Vector3d there = other.orientation.transformInverse(from, new Vector3d());
+            double across = Math.sqrt(Math.pow(there.x / other.halfWidth, 2) + Math.pow(there.y / other.halfHeight, 2));
+            if (across > 1) continue;
+            double out = from.dot(face);
+            if (out >= reach || out < -reach) continue;
+            // Out by the way that is shortest: off its face, or back past its edge. Two lying flat
+            // meet edge to edge and push each other along, not up.
+            double depth = reach - out;
+            Vector3d normal = new Vector3d(face);
+            double rim = (1 - across) * other.halfHeight + 0.004;
+            if (rim < depth) {
+                depth = rim;
+                normal = other.orientation.transform(new Vector3d(
+                    there.x / (other.halfWidth * other.halfWidth), there.y / (other.halfHeight * other.halfHeight), 0));
+                if (normal.lengthSquared() < 1.0e-9) continue;
+                normal.normalize();
+            }
+            Contact contact = contact(point, normal, Math.min(depth, 0.02));
+            contact.other = other;
+            contact.otherArm = point.sub(other.position, new Vector3d());
+            contacts.add(contact);
+        }
     }
 
     /** The point of the plate closest to a point in the world. */
@@ -132,96 +328,8 @@ public final class DiscBody {
         return world(local);
     }
 
-    /** How close counts as touching another plate. Plates are so thin that a margin is needed. */
-    private static final double SKIN = 0.012;
-
-    private void against(DiscBody other, double behind, List<Contact> contacts) {
-        if (position.distance(other.position) > halfWidth + other.halfWidth + SKIN) return;
-        Vector3d centre = new Vector3d(other.position).fma(-behind, other.velocity);
-        Vector3d face = other.orientation.transform(new Vector3d(0, 0, 1));
-        // Which side of it this plate is on.
-        if (face.dot(position.sub(centre, new Vector3d())) < 0) face.negate();
-        double reach = other.halfThickness + SKIN;
-        for (Vector3d local : points) {
-            Vector3d point = world(local);
-            Vector3d there = other.orientation.transformInverse(point.sub(centre, new Vector3d()));
-            if (Math.pow(there.x / other.halfWidth, 2) + Math.pow(there.y / other.halfHeight, 2) > 1) continue;
-            double out = point.sub(centre, new Vector3d()).dot(face);
-            if (out >= reach || out < -reach) continue;
-            Contact contact = new Contact();
-            contact.normal = face;
-            // Only half each: the other plate moves away too.
-            contact.depth = Math.min((reach - out) * 0.5, 0.02);
-            contact.arm = point.sub(position, new Vector3d());
-            contact.moving = new Vector3d(other.velocity);
-            contact.target = other.velocity.dot(face);
-            contacts.add(contact);
-        }
-    }
-
-    private void collide(Solids solids, Vector3d[] previous, List<Ball> balls, List<DiscBody> others, double behind) {
-        List<Contact> contacts = new ArrayList<>();
-        for (int i = 0; i < points.length; i++) {
-            Vector3d point = world(points[i]);
-            AABB box = solids.at(point.x, point.y, point.z);
-            if (box == null) continue;
-            Contact contact = exit(solids, box, point, previous[i]);
-            contact.arm = point.sub(position, new Vector3d());
-            double closing = speedAt(contact.arm).dot(contact.normal);
-            contact.target = closing < -BOUNCE_FROM ? -BOUNCE * closing : 0;
-            contacts.add(contact);
-        }
-        for (DiscBody other : others) against(other, behind, contacts);
-        for (Ball ball : balls) {
-            Vector3d centre = new Vector3d(ball.centre()).fma(-behind, ball.velocity());
-            Vector3d point = nearest(centre);
-            double distance = point.distance(centre);
-            if (distance >= ball.radius()) continue;
-            Contact contact = new Contact();
-            if (distance > 1.0e-6) {
-                contact.normal = point.sub(centre, new Vector3d()).div(distance);
-            } else {
-                contact.normal = orientation.transform(new Vector3d(0, 0, 1));
-                if (contact.normal.dot(position.sub(centre, new Vector3d())) < 0) contact.normal.negate();
-            }
-            contact.depth = Math.min(ball.radius() - distance, 0.05);
-            contact.arm = point.sub(position, new Vector3d());
-            contact.moving = ball.velocity();
-            contact.target = ball.velocity().dot(contact.normal);
-            contacts.add(contact);
-        }
-        if (contacts.isEmpty()) return;
-        touching = true;
-
-        for (int round = 0; round < 8; round++) {
-            for (Contact c : contacts) {
-                // Stop it moving further in.
-                double along = speedAt(c.arm).dot(c.normal);
-                double push = Math.max(0, c.push + (c.target - along) / weight(c.arm, c.normal));
-                impulse(c.arm, new Vector3d(c.normal).mul(push - c.push));
-                c.push = push;
-                // And drag against sliding, no harder than it is pressed.
-                Vector3d sliding = speedAt(c.arm).sub(c.moving);
-                sliding.fma(-sliding.dot(c.normal), c.normal);
-                double slide = sliding.length();
-                if (slide < 1.0e-9) continue;
-                Vector3d way = sliding.div(slide);
-                Vector3d total = new Vector3d(c.friction).fma(-slide / weight(c.arm, way), way);
-                double limit = FRICTION * c.push;
-                if (total.length() > limit) total.normalize(limit);
-                impulse(c.arm, total.sub(c.friction, new Vector3d()));
-                c.friction = total;
-            }
-        }
-
-        // Lift it back out of whatever it sank into.
-        Vector3d least = new Vector3d(), most = new Vector3d();
-        for (Contact c : contacts) {
-            Vector3d out = new Vector3d(c.normal).mul(Math.max(0, c.depth - 0.002) * 0.8);
-            least.min(out);
-            most.max(out);
-        }
-        position.add(least).add(most);
+    private Vector3d world(Vector3d local) {
+        return orientation.transform(local, new Vector3d()).add(position);
     }
 
     /** Which face of the box the point came in through, and how far in it is. */
@@ -262,7 +370,8 @@ public final class DiscBody {
         return orientation.transform(local.mul(inverseInertia));
     }
 
-    private double weight(Vector3d arm, Vector3d way) {
+    /** How much the point at {@code arm} gives way to a push: more means lighter. */
+    private double give(Vector3d arm, Vector3d way) {
         return 1 + way.dot(turnFor(arm.cross(way, new Vector3d())).cross(arm));
     }
 

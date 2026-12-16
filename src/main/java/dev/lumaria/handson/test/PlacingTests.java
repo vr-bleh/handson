@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import java.util.Optional;
+import dev.lumaria.handson.api.Arm;
 import dev.lumaria.handson.api.DiscBody;
 import dev.lumaria.handson.api.HandBody;
 import dev.lumaria.handson.api.HeldGrip;
@@ -421,8 +422,9 @@ public class PlacingTests {
 
     private static Vector3d move(GameTestHelper helper, HandBody hand, Vec3 to) {
         Vec3 real = helper.absoluteVec(to);
+        Vec3 home = helper.absoluteVec(new Vec3(1.5, 3.0, 2.5));
         return hand.follow(HandBody.blocks(helper.getLevel()), new Vector3d(real.x, real.y, real.z),
-            HandBody.arm(new Quaternionf()));
+            HandBody.hand(), 10, new Vector3d(home.x, home.y, home.z));
     }
 
     @GameTest(template = "empty")
@@ -436,7 +438,7 @@ public class PlacingTests {
             "held back in open air");
         // Reach down into the floor and along: it should stay on top and still move along.
         Vector3d down = move(helper, hand, new Vec3(2.4, 1.7, 2.5));
-        helper.assertTrue(down.y > top + 0.055, "sank into the floor: " + (down.y - top));
+        helper.assertTrue(down.y > top + 0.05, "sank into the floor: " + (down.y - top));
         helper.assertTrue(down.x - free.x > 0.8, "did not slide: " + (down.x - free.x));
         // Lifting it again lets it go straight back to the controller.
         Vector3d up = move(helper, hand, new Vec3(2.4, 2.5, 2.5));
@@ -453,9 +455,11 @@ public class PlacingTests {
         move(helper, hand, new Vec3(2.6, 2.5, 2.5));
         Vector3d stopped = move(helper, hand, new Vec3(3.4, 2.5, 2.5));
         helper.assertTrue(stopped.x < face - 0.05, "went in: " + (stopped.x - face));
-        // Reaching far past gives up rather than leaving the hand behind.
-        Vector3d jumped = move(helper, hand, new Vec3(4.6, 2.5, 2.5));
-        helper.assertTrue(jumped.x > face + 1, "left behind: " + (jumped.x - face));
+        // Reaching far past never takes it through; it stays on the body's side.
+        for (int i = 0; i < 20; i++) {
+            Vector3d far = move(helper, hand, new Vec3(4.8, 2.5, 2.5));
+            helper.assertTrue(far.x < face - 0.04, "went through: " + (far.x - face));
+        }
         helper.succeed();
     }
 
@@ -496,15 +500,55 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
-    public static void aForearmInsideABlockDoesNotThrowTheHand(GameTestHelper helper) {
+    public static void theElbowBendsOutOfTheWay(GameTestHelper helper) {
         floor(helper);
-        helper.setBlock(new BlockPos(2, 2, 3), Blocks.STONE);
-        HandBody hand = new HandBody();
-        // The hand is in the open; turned this way the forearm runs back into the block behind it.
-        Vec3 real = helper.absoluteVec(new Vec3(2.5, 2.5, 2.9));
-        Vector3d found = move(helper, hand, new Vec3(2.5, 2.5, 2.9));
-        helper.assertTrue(found.distance(new Vector3d(real.x, real.y, real.z)) < 0.12,
-            "thrown " + found.distance(new Vector3d(real.x, real.y, real.z)));
+        // A ledge just where an elbow would naturally hang.
+        helper.setBlock(new BlockPos(2, 2, 2), Blocks.STONE);
+        double ledge = floorTop(helper) + 1;
+        Vec3 origin = helper.absoluteVec(Vec3.ZERO);
+        Vector3d shoulder = new Vector3d(origin.x + 2.3, ledge + 0.2, origin.z + 2.5);
+        Vector3d wrist = new Vector3d(origin.x + 2.7, ledge + 0.12, origin.z + 2.5);
+        Arm arm = new Arm();
+        Vector3d elbow = null;
+        for (int i = 0; i < 30; i++) {
+            elbow = arm.elbow(HandBody.blocks(helper.getLevel()), shoulder, wrist, new Vector3d(1, 0, 0), true, 0.5);
+        }
+        helper.assertTrue(elbow.y > ledge + 0.04, "elbow in the ledge: " + (elbow.y - ledge));
+        helper.assertTrue(Math.abs(elbow.distance(shoulder) - 0.3) < 0.02, "arm stretched: " + elbow.distance(shoulder));
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aDiscRestsOnAnArm(GameTestHelper helper) {
+        PlacedItem placed = setDown(helper, 2.5, 1.0, lying());
+        double floor = floorTop(helper);
+        Vector3d a = new Vector3d(placed.getX() - 0.3, floor + 0.8, placed.getZ());
+        Vector3d b = new Vector3d(placed.getX() + 0.3, floor + 0.8, placed.getZ());
+        helper.onEachTick(() -> placed.touch(new DiscBody.Ball(a, b, 0.06, new Vector3d())));
+        helper.runAtTickTime(50, () -> {
+            helper.assertTrue(placed.getY() > floor + 0.82, "fell through the arm: " + (placed.getY() - floor));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void discsShareTheirMomentum(GameTestHelper helper) {
+        PlacedItem still = setDown(helper, 2.6, 0.03, lying());
+        double[] x = {0, 0};
+        PlacedItem[] sliding = {null};
+        helper.runAtTickTime(20, () -> {
+            x[0] = still.getX();
+            sliding[0] = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(1.9, 2.03, 2.5));
+            sliding[0].setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+            sliding[0].setTumble(lying(), new Vector3f());
+            sliding[0].setDeltaMovement(0.3, 0.02, 0);
+            x[1] = sliding[0].getX();
+        });
+        helper.runAtTickTime(80, () -> {
+            helper.assertTrue(still.getX() - x[0] > 0.08, "was not moved: " + (still.getX() - x[0]));
+            // The one that hit gave up its speed, so it does not end far beyond the other.
+            helper.assertTrue(sliding[0].getX() < still.getX() + 0.2, "went through: " + (sliding[0].getX() - still.getX()));
+            helper.succeed();
+        });
     }
 }

@@ -2,6 +2,7 @@ package dev.lumaria.handson.api;
 
 import dev.lumaria.handson.Hands;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -163,8 +164,11 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     private boolean reaches(DiscBody.Ball ball) {
-        Vec3 centre = new Vec3(ball.centre().x, ball.centre().y, ball.centre().z);
-        return nearestPoint(centre, 1f).distanceTo(centre) < ball.radius() + ball.velocity().length();
+        for (Vector3d end : new Vector3d[] {ball.a(), ball.centre(), ball.b()}) {
+            Vec3 at = new Vec3(end.x, end.y, end.z);
+            if (nearestPoint(at, 1f).distanceTo(at) < ball.radius() + ball.velocity().length()) return true;
+        }
+        return false;
     }
 
     /** Server: it stays in this hand, at this grip, until {@link #release}. */
@@ -319,7 +323,9 @@ public abstract class PhysicsEntity extends Entity {
 
     /** Server: move it on one tick now. Used for a throw, before it joins the world. */
     public void stepAhead() {
-        simulate(getDeltaMovement(), false, List.of(), List.of(), false);
+        DiscBody moved = load(getDeltaMovement());
+        DiscBody.simulate(List.of(moved), this::solidAt);
+        store(moved, false, false, List.of(moved));
     }
 
     /** Client: where it will be a tick on, unless something is in the way. */
@@ -328,21 +334,6 @@ public abstract class PhysicsEntity extends Entity {
         if (v.lengthSqr() < 0.0025) return new Vec3(x, y, z);
         Vec3 next = new Vec3(x + v.x, y + v.y, z + v.z);
         return level().noCollision(this, AABB.ofSize(next, 0.1, 0.1, 0.1)) ? next : new Vec3(x, y, z);
-    }
-
-    /** Loose or held objects near enough to bump into. */
-    private List<DiscBody> neighbours() {
-        List<DiscBody> found = new ArrayList<>();
-        for (PhysicsEntity other : level().getEntitiesOfClass(PhysicsEntity.class,
-                getBoundingBox().inflate(0.5), thing -> thing != this && !thing.isRemoved())) {
-            DiscBody shape = DiscBody.disc();
-            shape.position.set(other.getX(), other.getY(), other.getZ());
-            shape.orientation.set(other.getOrientation()).normalize();
-            Vec3 v = other.holder != null ? other.carried : other.getDeltaMovement();
-            shape.velocity.set(v.x, v.y, v.z);
-            found.add(shape);
-        }
-        return found;
     }
 
     public void wake() {
@@ -417,10 +408,6 @@ public abstract class PhysicsEntity extends Entity {
         }
         List<DiscBody.Ball> balls = balls();
         boolean touched = balls.stream().anyMatch(this::reaches);
-        // Something moving nearby can hit it, and one it lies on can be taken away.
-        List<DiscBody> near = neighbours();
-        touched |= near.stream().anyMatch(other -> other.velocity.length() > 0.02
-            && other.position.distance(getX(), getY(), getZ()) < 0.45 + other.velocity.length());
         if (asleep) {
             if (!touched && getDeltaMovement().lengthSqr() == 0 && !supportChanged()) return;
             wake();
@@ -429,7 +416,7 @@ public abstract class PhysicsEntity extends Entity {
         boolean pulled = puller != null;
         if (pulled) velocity = pullVelocity(velocity);
         if (isRemoved()) return;
-        simulate(velocity, pulled, balls, near, touched);
+        PhysicsWorld.queue((ServerLevel) level(), new PhysicsWorld.Move(this, velocity, pulled, balls, touched));
     }
 
     private Vec3 pullVelocity(Vec3 velocity) {
@@ -452,29 +439,43 @@ public abstract class PhysicsEntity extends Entity {
         return to.scale(Math.min(distance, 0.15 + pullTicks * 0.06) / distance);
     }
 
-    private void simulate(Vec3 velocity, boolean pulled, List<DiscBody.Ball> balls, List<DiscBody> near,
-                          boolean touched) {
+    /** Its shape and motion as they are now, ready to be simulated. */
+    DiscBody load(Vec3 velocity) {
         body.position.set(getX(), getY(), getZ());
         body.velocity.set(velocity.x, velocity.y, velocity.z);
         body.orientation.set(getOrientation()).normalize();
-        if (pulled) body.spin.mul(0.8);
-        body.step(this::solidAt, pulled ? 0 : DiscBody.GRAVITY, balls, pulled ? List.of() : near);
+        body.fixed = false;
+        body.gravity = DiscBody.GRAVITY;
+        body.limbs.clear();
+        return body;
+    }
 
-        setPos(body.position.x, body.position.y, body.position.z);
-        setDeltaMovement(body.velocity.x, body.velocity.y, body.velocity.z);
-        entityData.set(ORIENTATION, body.orientation.get(new Quaternionf()));
-        setOnGround(body.touching());
-        entityData.set(AIRBORNE, !body.touching());
+    /** For one that is not moving by itself this tick: resting, or carried by a hand. */
+    DiscBody loadAsNeighbour() {
+        DiscBody loaded = load(holder != null ? carried : getDeltaMovement());
+        loaded.fixed = holder != null;
+        return loaded;
+    }
 
-        boolean still = !pulled && !touched && !leaningOn(near) && body.touching() && body.velocity.length() < 0.008 && body.spin.length() < 0.04;
+    /** Take up where the simulation put it. */
+    void store(DiscBody moved, boolean pulled, boolean touched, Collection<DiscBody> all) {
+        if (pulled) moved.spin.mul(0.8);
+        setPos(moved.position.x, moved.position.y, moved.position.z);
+        setDeltaMovement(moved.velocity.x, moved.velocity.y, moved.velocity.z);
+        entityData.set(ORIENTATION, moved.orientation.get(new Quaternionf()));
+        setOnGround(moved.touching());
+        entityData.set(AIRBORNE, !moved.touching());
+
+        boolean still = !pulled && !touched && !leaningOn(all) && moved.touching()
+            && moved.velocity.length() < 0.008 && moved.spin.length() < 0.04;
         stillTicks = still ? stillTicks + 1 : 0;
         if (stillTicks >= SETTLE_TICKS) fallAsleep();
     }
 
     /** Whether something else is what holds it up. */
-    private boolean leaningOn(List<DiscBody> near) {
+    private boolean leaningOn(Collection<DiscBody> near) {
         for (DiscBody other : near) {
-            if (other.position.y < getY() - 0.008 && other.position.distance(getX(), getY(), getZ()) < 0.3) return true;
+            if (other != body && other.position.y < getY() - 0.008 && other.position.distance(getX(), getY(), getZ()) < 0.3) return true;
         }
         return false;
     }
@@ -498,7 +499,7 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     /** The collision box containing a point, including tall ones such as fences from the block below. */
-    private AABB solidAt(double x, double y, double z) {
+    AABB solidAt(double x, double y, double z) {
         BlockPos pos = BlockPos.containing(x, y, z);
         for (BlockPos check : new BlockPos[] {pos, pos.below()}) {
             for (AABB box : level().getBlockState(check).getCollisionShape(level(), check).toAabbs()) {

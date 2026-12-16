@@ -21,8 +21,8 @@ public final class HandCollision {
     private static final Map<HandType, HandBody> BODIES = new EnumMap<>(HandType.class);
     private static final Map<HandType, Vec3> OFFSETS = new EnumMap<>(HandType.class);
     private static final Map<HandType, Long> LAST = new EnumMap<>(HandType.class);
-    /** How fast the drawn hand may close a gap, in blocks a second: enough for a hand, too slow to jump. */
-    private static final double GLIDE = 3.5;
+    /** How fast a hand that was held back travels to catch up, in blocks a second. */
+    private static final double CATCH_UP = 6;
 
     private HandCollision() {}
 
@@ -41,22 +41,17 @@ public final class HandCollision {
         VRPose pose = poses.getHand(type);
         Vec3 real = pose.getPositionVec3();
         Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
-        List<HandBody.Part> parts = HandBody.arm(turn);
+        List<HandBody.Part> parts = HandBody.hand();
         InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         PhysicsEntity held = PhysicsEntity.inHand(player, hand);
         if (held != null) HandBody.addDisc(parts, turn, held.heldGrip());
-        Vector3d found = BODIES.computeIfAbsent(type, key -> new HandBody())
-            .follow(HandBody.blocks(player.level()), new Vector3d(real.x, real.y, real.z), parts);
-        Vec3 wanted = new Vec3(found.x - real.x, found.y - real.y, found.z - real.z);
-
-        // In open air both are nothing and the hand follows exactly. Only the change in how far it is
-        // held back is eased, so it glides off a corner instead of jumping.
         long now = System.nanoTime();
         double seconds = Math.min(0.05, (now - LAST.getOrDefault(type, now)) / 1.0e9);
         LAST.put(type, now);
-        Vec3 change = wanted.subtract(offset(type));
-        double most = GLIDE * seconds;
-        Vec3 offset = change.length() <= most ? wanted : offset(type).add(change.normalize().scale(most));
+        Vec3 head = poses.getHmd().getPositionVec3();
+        Vector3d found = BODIES.computeIfAbsent(type, key -> new HandBody()).follow(HandBody.blocks(player.level()),
+            new Vector3d(real.x, real.y, real.z), parts, CATCH_UP * seconds, new Vector3d(head.x, head.y - 0.3, head.z));
+        Vec3 offset = new Vec3(found.x - real.x, found.y - real.y, found.z - real.z);
 
         // A tap in the controller as the hand meets something.
         if (offset.length() > 0.01 && offset(type).length() <= 0.004) {

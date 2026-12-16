@@ -1,13 +1,18 @@
 package dev.lumaria.handson.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.lumaria.handson.client.ArmRenderer;
 import dev.lumaria.handson.client.HandCollision;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.vmstudio.visor.api.client.player.VRClientPlayer;
 import org.vmstudio.visor.api.client.render.VRRenderPass;
 import org.vmstudio.visor.api.client.render.decoration.hand.HandRenderState;
 import org.vmstudio.visor.api.common.HandType;
@@ -27,5 +32,13 @@ public class VisorHandRendererMixin {
         if (!state.isWorldHand()) return;
         Vec3 offset = HandCollision.update(hand);
         pose.translate(offset.x, offset.y, offset.z);
+    }
+
+    /** Our own arms are drawn in the world instead. */
+    @Inject(method = "renderWorldArm", remap = false, at = @At("HEAD"), cancellable = true)
+    private void handson$replaceArm(AbstractClientPlayer player, VRClientPlayer vr, PoseStack pose,
+                                    MultiBufferSource buffers, int light, float equip, float swing, HumanoidArm arm,
+                                    CallbackInfo callback) {
+        if (ArmRenderer.drawing()) callback.cancel();
     }
 }

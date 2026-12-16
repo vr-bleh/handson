@@ -1,6 +1,7 @@
 package dev.lumaria.handson;
 
 import dev.lumaria.handson.api.HeldGrip;
+import dev.lumaria.handson.api.PhysicsWorld;
 import java.util.function.Consumer;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
@@ -53,6 +54,7 @@ public class HandsOn {
         ENTITIES.register(modBus);
         COMPONENTS.register(modBus);
         modBus.addListener(Grip::register);
+        PhysicsWorld.register();
         NeoForge.EVENT_BUS.addListener(HandsOn::onToss);
     }
 
