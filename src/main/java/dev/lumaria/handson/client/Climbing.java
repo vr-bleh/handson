@@ -81,6 +81,7 @@ final class Climbing {
             || player.isPassenger() || Minecraft.getInstance().screen != null
             || (state != VRStateMode.ACTIVE && state != VRStateMode.FOCUSED)) {
             for (HandType type : HandType.values()) release(type);
+            contacts.clear();
             setPushing(false);
             return;
         }
@@ -115,37 +116,91 @@ final class Climbing {
         player.resetFallDistance();
     }
 
-    /** Hands pressed into surfaces push the body back out, and it keeps going. */
+    /** Where a hand met a surface, which way the surface faces, and the last few moves it made of the body. */
+    private static final class Contact {
+        final Vec3 at, normal;
+        final java.util.ArrayDeque<Vec3> recent = new java.util.ArrayDeque<>();
+
+        Contact(Vec3 at, Vec3 normal) {
+            this.at = at;
+            this.normal = normal;
+        }
+    }
+
+    private final Map<HandType, Contact> contacts = new EnumMap<>(HandType.class);
+    /** Pulled this far off the surface, the hand has left it. */
+    private static final double LIFTED = 0.03;
+    /** Dragged this far along the surface, the hand has slipped. */
+    private static final double SLID = 0.6;
+    /** Leaving a surface slower than this (blocks a tick), you stop instead of drifting off. */
+    private static final double FLING = 0.12;
+
+    /**
+     * A hand pressed on a surface sticks where it touched, like a palm with grip: push into it and the
+     * body goes back, drag along it (in the air) and the body goes the other way. Nothing carries on
+     * afterwards unless the hand came away with a real shove.
+     */
     private void pushOff(LocalPlayer player) {
-        var poses = VisorAPI.client().getVRLocalPlayer().getPoseData(PlayerPoseType.RENDER);
-        if (poses == null) return;
-        Vec3 push = Vec3.ZERO;
+        var vr = VisorAPI.client().getVRLocalPlayer();
+        var drawn = vr.getPoseData(PlayerPoseType.RENDER);
+        if (drawn == null) return;
+        Vec3 sum = Vec3.ZERO;
         int pressing = 0;
+        Vec3 fling = null;
         for (HandType type : HandType.values()) {
-            if (anchors.containsKey(type)) continue;
             InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             PhysicsEntity held = PhysicsEntity.inHand(player, hand);
-            if (held != null && held.isGuided()) continue;
-            Vec3 back = HandCollision.offset(type);
-            if (back.length() < PRESSED) continue;
-            // Only while it is against something, not while it is catching up after being held back.
-            Vec3 drawn = poses.getHand(type).getPositionVec3().add(back);
-            if (Surfaces.touch(player.level(), drawn, 0.075 + 0.02) == null) continue;
-            push = push.add(back);
+            if (anchors.containsKey(type) || (held != null && held.isGuided())) {
+                contacts.remove(type);
+                continue;
+            }
+            Vec3 controller = vr.getPoseData().getHand(type).getPositionVec3();
+            Contact contact = contacts.get(type);
+            if (contact == null) {
+                Vec3 back = HandCollision.offset(type);
+                if (back.length() < PRESSED) continue;
+                Vec3 touching = drawn.getHand(type).getPositionVec3().add(back);
+                // Only while it is against something, not while it is catching up after being held back.
+                if (Surfaces.touch(player.level(), touching, 0.075 + 0.02) == null) continue;
+                contact = new Contact(touching, back.normalize());
+                contacts.put(type, contact);
+            }
+            Vec3 need = contact.at.subtract(controller);
+            double depth = need.dot(contact.normal);
+            Vec3 along = need.subtract(contact.normal.scale(depth));
+            if (depth < -LIFTED || along.length() > SLID) {
+                contacts.remove(type);
+                if (depth < -LIFTED) fling = average(contact.recent);
+                continue;
+            }
+            // Never pulled towards the surface; on the ground, feet do the gripping.
+            Vec3 move = contact.normal.scale(Math.max(depth, 0)).add(player.onGround() ? Vec3.ZERO : along);
+            contact.recent.addLast(move);
+            if (contact.recent.size() > 3) contact.recent.removeFirst();
+            sum = sum.add(move);
             pressing++;
         }
         setPushing(pressing > 0);
-        if (pressing == 0) return;
-        push = push.scale(1.0 / pressing);
         double fastest = FASTEST * Stats.mine().speedScale();
-        if (push.length() > fastest) push = push.scale(fastest / push.length());
-        Vec3 away = push.normalize();
-        Vec3 motion = player.getDeltaMovement();
-        double along = motion.dot(away);
-        // Moving away from the surface at least as fast as the hand pushes; sideways motion is kept.
-        double wanted = Math.max(along, push.length());
-        player.setDeltaMovement(motion.add(away.scale(wanted - along)));
+        if (pressing == 0) {
+            if (fling != null) {
+                // A shove sends you off; easing off just lets go.
+                if (fling.length() > fastest) fling = fling.scale(fastest / fling.length());
+                player.setDeltaMovement(fling.length() > FLING ? fling : new Vec3(0, Math.min(0, player.getDeltaMovement().y), 0));
+            }
+            return;
+        }
+        Vec3 move = sum.scale(1.0 / pressing);
+        if (move.length() > fastest) move = move.scale(fastest / move.length());
+        // Exactly this far this tick: gravity is taken off again after the move.
+        player.setDeltaMovement(move);
         player.resetFallDistance();
+    }
+
+    private static Vec3 average(java.util.Deque<Vec3> moves) {
+        Vec3 sum = Vec3.ZERO;
+        for (Vec3 move : moves) sum = sum.add(move);
+        return moves.isEmpty() ? Vec3.ZERO : sum.scale(1.0 / moves.size());
     }
 
     private void setPushing(boolean now) {

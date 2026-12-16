@@ -49,6 +49,8 @@ final class SableShips {
 
     /** Server: the handle each hand of each player holds. */
     private static final Map<UUID, Map<InteractionHand, BlockPos>> HANDLES = new HashMap<>();
+    /** Server: for a handle held by the crosshair, how far ahead of the eyes the pull aims. */
+    private static final Map<UUID, Float> REACH = new HashMap<>();
     /** Server: joints made for this physics step, removed after it. */
     private static final List<PhysicsConstraintHandle> JOINTS = new ArrayList<>();
     /** Server: where each VR hand was last tick, to know how it moves. */
@@ -60,6 +62,7 @@ final class SableShips {
         NeoForge.EVENT_BUS.addListener(SableShips::shove);
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             HANDLES.remove(event.getEntity().getUUID());
+            REACH.remove(event.getEntity().getUUID());
             LAST.remove(event.getEntity().getUUID());
         });
     }
@@ -88,6 +91,11 @@ final class SableShips {
         return ship == null ? null : ship.logicalPose().transformPositionInverse(world);
     }
 
+    static UUID shipAt(Level level, BlockPos pos) {
+        SubLevel ship = Sable.HELPER.getContaining(level, pos);
+        return ship == null ? null : ship.getUniqueId();
+    }
+
     static boolean standingOn(Entity entity, UUID id) {
         SubLevel on = Sable.HELPER.getTrackingSubLevel(entity);
         return on != null && id.equals(on.getUniqueId());
@@ -100,7 +108,9 @@ final class SableShips {
     }
 
     /** Server: a hand took hold of a handle, or let go of one (null). */
-    static void holdHandle(ServerPlayer player, InteractionHand hand, BlockPos handle) {
+    static void holdHandle(ServerPlayer player, InteractionHand hand, BlockPos handle, float reach) {
+        if (handle != null && reach > 0) REACH.put(player.getUUID(), reach);
+        else if (hand == InteractionHand.MAIN_HAND) REACH.remove(player.getUUID());
         // Only one within reach, wherever its ship has got to.
         if (handle != null && Sable.HELPER.projectOutOfSubLevel(player.level(), Vec3.atCenterOf(handle))
             .distanceToSqr(player.getEyePosition()) > 36) {
@@ -149,7 +159,9 @@ final class SableShips {
                 if (!state.is(Surfaces.HANDLES)) continue;
                 if (!(Sable.HELPER.getContaining(level, pos) instanceof ServerSubLevel ship) || ship.isRemoved()) continue;
                 if (standingOn(player, ship.getUniqueId())) continue;
-                Vec3 hand = Hands.vrHand(player, held.getKey());
+                Float reach = held.getKey() == InteractionHand.MAIN_HAND ? REACH.get(player.getUUID()) : null;
+                Vec3 hand = reach != null ? player.getEyePosition().add(player.getLookAngle().scale(reach))
+                    : Hands.vrHand(player, held.getKey());
                 if (hand == null) continue;
                 Vec3 bar = Surfaces.handleCenter(pos, state);
                 PhysicsConstraintHandle joint = pipeline.addConstraint(null, ship, new FreeConstraintConfiguration(

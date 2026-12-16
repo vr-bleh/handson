@@ -23,8 +23,14 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  * stopped pushing off surfaces ({@code which} 2). The player's own game moves them; the server keeps
  * them from taking fall damage meanwhile, and pulls on the ship whose handle they hold.
  */
-public record Hold(int which, boolean holding, Optional<BlockPos> handle) implements CustomPacketPayload {
+public record Hold(int which, boolean holding, Optional<BlockPos> handle, float reach) implements CustomPacketPayload {
     public static final int PUSHING = 2;
+    /** A handle held with the use button, by the crosshair: the "hand" is {@code reach} ahead of the eyes. */
+    public static final int LOOKING = 3;
+
+    public Hold(int which, boolean holding, Optional<BlockPos> handle) {
+        this(which, holding, handle, 0f);
+    }
 
     /** Server to the holder's game: how much of a pull on a handle moves them rather than its ship. */
     public record Heft(float share) implements CustomPacketPayload {
@@ -42,7 +48,7 @@ public record Hold(int which, boolean holding, Optional<BlockPos> handle) implem
     public static final Type<Hold> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "hold"));
     public static final StreamCodec<ByteBuf, Hold> CODEC = StreamCodec.composite(
         ByteBufCodecs.VAR_INT, Hold::which, ByteBufCodecs.BOOL, Hold::holding,
-        ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Hold::handle, Hold::new);
+        ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Hold::handle, ByteBufCodecs.FLOAT, Hold::reach, Hold::new);
 
     /** Server: which hands of each player are holding on. */
     private static final Map<UUID, Set<Integer>> HOLDING = new HashMap<>();
@@ -70,7 +76,7 @@ public record Hold(int which, boolean holding, Optional<BlockPos> handle) implem
     }
 
     private void apply(ServerPlayer player) {
-        if (which < 0 || which > PUSHING) return;
+        if (which < 0 || which > LOOKING) return;
         Set<Integer> hands = HOLDING.computeIfAbsent(player.getUUID(), key -> new java.util.HashSet<>());
         if (holding && player.isAlive() && !player.isSpectator()) hands.add(which);
         else hands.remove(which);
@@ -80,6 +86,7 @@ public record Hold(int which, boolean holding, Optional<BlockPos> handle) implem
         InteractionHand hand = which == 1 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         BlockPos pos = holding ? handle.filter(at -> player.level().isLoaded(at)
             && player.level().getBlockState(at).is(Surfaces.HANDLES)).orElse(null) : null;
-        SableShips.holdHandle(player, hand, pos);
+        float ahead = which == LOOKING ? Math.max(1f, Math.min(reach, 2.5f)) : 0f;
+        SableShips.holdHandle(player, hand, pos, ahead);
     }
 }

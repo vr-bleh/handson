@@ -33,6 +33,13 @@ public final class Ships {
         return found;
     }
 
+    /** Holding this handle block by its bar: the bar, in the frame of whatever the handle is on. */
+    public static Anchor handle(Level level, BlockPos pos) {
+        Vec3 bar = Surfaces.handleCenter(pos, level.getBlockState(pos));
+        UUID ship = PRESENT ? SableShips.shipAt(level, pos) : null;
+        return new Anchor(bar, ship, pos);
+    }
+
     /** Where the held point is in the world now, or null if what held it is gone. */
     public static Vec3 world(Level level, Anchor anchor) {
         if (anchor.ship() == null) return anchor.local();
