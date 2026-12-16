@@ -22,6 +22,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public class HandsOn {
     public static final String MODID = "handson";
 
+    /** A held item's middle is this far in front of the hand, which holds it by the rim. */
+    public static final float HELD_AT_RIM = 0.18f;
+
     /** Items that stay where they are put instead of becoming ordinary drops. */
     public static final TagKey<Item> PLACEABLE =
         TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(MODID, "placeable"));

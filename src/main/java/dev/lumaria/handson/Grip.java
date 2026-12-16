@@ -67,6 +67,11 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         ItemStack held = player.getItemInHand(hand);
         if (!held.is(HandsOn.PLACEABLE)) return;
         Vec3 spot = ModList.get().isLoaded("visor") ? VisorHands.handPosition(player, hand) : null;
+        // It appears where it was seen in the hand: out in front, held by the rim.
+        Quaternionf turned = ModList.get().isLoaded("visor") ? VisorHands.handRotation(player, hand) : null;
+        if (spot != null && turned != null) {
+            spot = spot.add(new Vec3(turned.transform(new Vector3f(0, 0, -HandsOn.HELD_AT_RIM))));
+        }
         PlacedItem placed = HandsOn.place(player, held.split(1), spot != null ? spot : HandsOn.lookedAt(player).add(0, 0.03, 0));
         Vec3 throwing = new Vec3(velocity);
         if (!Double.isFinite(throwing.lengthSqr()) || !spin.isFinite()) return;
@@ -76,7 +81,6 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
         // It leaves the hand turned the way the hand is, keeping the hand's twist. A real throw also
         // tumbles forward; a gentle drop does not.
-        Quaternionf turned = ModList.get().isLoaded("visor") ? VisorHands.handRotation(player, hand) : null;
         turned = turned != null ? turned.rotateY((float) (Math.PI / 2)) : placed.getOrientation();
         Vector3f turning = new Vector3f(spin);
         if (speed > 0.25) {

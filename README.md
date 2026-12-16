@@ -4,11 +4,13 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.5.0)
+## Now (0.6.0)
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
 - Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
   gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
   and with its twist, and come to rest however they fall. In VR, hitting a disc does not take it (a throw would).
+- **Holding (prototype):** a disc in your VR hand is the same size as in the world and held by its rim.
+  It rebuilds Visor 0.6.1's own hand transforms to do this, so a Visor update may need `HeldDiscPose` updated.
 - **VR grab:** reach for a disc, or point at one up to 3 blocks away, with an empty hand; it gets an outline. Squeeze
   grip to take it: up close it is in your hand at once, from further it flies over (keep squeezing). Open your grip
   to let go. Grip still opens Visor's hotbar otherwise.
