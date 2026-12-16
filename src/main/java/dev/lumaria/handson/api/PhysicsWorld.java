@@ -2,6 +2,9 @@ package dev.lumaria.handson.api;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import net.minecraft.world.level.Level;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,15 +23,48 @@ public final class PhysicsWorld {
         NeoForge.EVENT_BUS.addListener(PhysicsWorld::tick);
     }
 
+    /** Client: what this computer's player is in charge of. */
+    private static final Set<PhysicsEntity> OURS = new LinkedHashSet<>();
+
+    static void ours(PhysicsEntity thing) {
+        OURS.add(thing);
+    }
+
+    private static void tickOurs(Level level) {
+        OURS.removeIf(thing -> thing.isRemoved() || thing.level() != level || !thing.flying());
+        if (OURS.isEmpty()) return;
+        Map<PhysicsEntity, DiscBody> bodies = new LinkedHashMap<>();
+        for (PhysicsEntity thing : OURS) bodies.put(thing, thing.loadFlight());
+        for (PhysicsEntity thing : OURS) {
+            for (PhysicsEntity other : level.getEntitiesOfClass(PhysicsEntity.class,
+                    thing.getBoundingBox().inflate(0.8), found -> !found.isRemoved())) {
+                if (!bodies.containsKey(other)) bodies.put(other, other.loadAsNeighbour());
+            }
+        }
+        List<PhysicsEntity> mine = new ArrayList<>(OURS);
+        DiscBody.simulate(new ArrayList<>(bodies.values()), mine.get(0)::solidAt);
+        bodies.forEach((thing, body) -> {
+            if (mine.contains(thing)) {
+                thing.flew(body, bodies.values());
+            } else if (!body.fixed && body.bumped && thing.takeOver(body)) {
+                // What ours knocks becomes ours too, so it reacts at once and there is no second opinion.
+                OURS.add(thing);
+            }
+        });
+    }
+
     static void queue(ServerLevel level, Move move) {
         WAITING.computeIfAbsent(level, key -> new LinkedHashMap<>()).put(move.thing(), move);
     }
 
     private static void tick(LevelTickEvent.Post event) {
-        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            tickOurs(event.getLevel());
+            return;
+        }
         Map<PhysicsEntity, Move> moves = WAITING.remove(level);
         if (moves == null) return;
-        moves.keySet().removeIf(thing -> thing.isRemoved() || thing.level() != level || thing.isHeld());
+        moves.keySet().removeIf(thing -> thing.isRemoved() || thing.level() != level || thing.isHeld() || thing.isOwned());
 
         Map<PhysicsEntity, DiscBody> bodies = new LinkedHashMap<>();
         moves.forEach((thing, move) -> {

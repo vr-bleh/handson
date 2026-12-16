@@ -115,6 +115,8 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
                 facing = new Quaternionf(turn).normalize();
             }
             fling(player, thing, facing);
+            // Their game showed it leaving the hand and carries on from there.
+            if (seen(player)) thing.own(player);
             return;
         }
 

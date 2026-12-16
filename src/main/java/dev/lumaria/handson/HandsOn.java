@@ -54,6 +54,7 @@ public class HandsOn {
         ENTITIES.register(modBus);
         COMPONENTS.register(modBus);
         modBus.addListener(Grip::register);
+        modBus.addListener(Flight::register);
         PhysicsWorld.register();
         NeoForge.EVENT_BUS.addListener(HandsOn::onToss);
     }

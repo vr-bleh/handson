@@ -1,5 +1,6 @@
 package dev.lumaria.handson.test;
 
+import dev.lumaria.handson.Flight;
 import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.Hands;
 import dev.lumaria.handson.api.PhysicsEntity;
@@ -610,6 +611,57 @@ public class PlacingTests {
         });
         helper.runAtTickTime(60, () -> {
             helper.assertTrue(deepest[0] < 0.08, "sank into the pig by " + deepest[0]);
+            helper.succeed();
+        });
+    }
+
+    private static PlacedItem thrownByPlayer(GameTestHelper helper, ServerPlayer player) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
+        new Grip(false, Grip.TAKE_OUT).apply(player);
+        PlacedItem placed = (PlacedItem) PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        Vec3 seen = player.getEyePosition().add(0.4, -0.2, 0);
+        new Grip(false, Grip.LET_GO, new Vector3f(0.2f, 0.1f, 0f), new Vector3f(), Optional.of(seen), new Quaternionf())
+            .apply(player);
+        return placed;
+    }
+
+    private static Flight news(PlacedItem placed, Vec3 at, boolean done) {
+        return new Flight(placed.getId(), at, lying(), new Vector3f(), new Vector3f(), done, done);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theThrowerSaysWhereItIsAndTheServerFollows(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        ServerPlayer stranger = helper.makeMockServerPlayerInLevel();
+        stranger.moveTo(player.getX(), player.getY(), player.getZ());
+        PlacedItem placed = thrownByPlayer(helper, player);
+        Vec3 here = placed.position();
+        helper.runAtTickTime(10, () -> {
+            helper.assertTrue(placed.position().distanceTo(here) < 0.001, "the server simulated it too");
+            news(placed, here.add(0.5, 0, 0), false).apply(player);
+            helper.assertTrue(placed.position().distanceTo(here.add(0.5, 0, 0)) < 0.001, "not followed");
+            news(placed, here, false).apply(stranger);
+            helper.assertTrue(placed.getX() - here.x > 0.4, "moved by someone else");
+            news(placed, here.add(50, 0, 0), false).apply(player);
+            helper.assertTrue(placed.getX() - here.x < 1, "leapt across the world");
+        });
+        helper.runAtTickTime(12, () -> {
+            double floor = floorTop(helper);
+            Vec3 end = new Vec3(here.x, floor + FLAT, here.z);
+            news(placed, end, true).apply(player);
+        });
+        helper.runAtTickTime(60, () -> {
+            assertRestsFlat(helper, placed, floorTop(helper));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theServerTakesItBackIfTheThrowerGoesQuiet(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem placed = thrownByPlayer(helper, player);
+        helper.runAtTickTime(80, () -> {
+            assertRestsFlat(helper, placed, floorTop(helper));
             helper.succeed();
         });
     }
