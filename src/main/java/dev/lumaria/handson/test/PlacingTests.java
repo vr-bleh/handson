@@ -65,7 +65,7 @@ public class PlacingTests {
     }
 
     /** How far the middle of a disc lying flat is above the floor. */
-    private static final double FLAT = 0.018;
+    private static final double FLAT = HandsOn.DISC_SIZE * 0.04;
 
     private static double floorTop(GameTestHelper helper) {
         return helper.absolutePos(new BlockPos(2, 2, 2)).getY();
@@ -194,11 +194,11 @@ public class PlacingTests {
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void standsOnItsRimWhenLetGoUpright(GameTestHelper helper) {
         // Ten degrees off upright, which a hand easily is.
-        PlacedItem placed = setDown(helper, 2.5, 0.19, new Quaternionf().rotationX((float) Math.toRadians(10)));
+        PlacedItem placed = setDown(helper, 2.5, HandsOn.DISC_SIZE * 10 / 32 + 0.03, new Quaternionf().rotationX((float) Math.toRadians(10)));
         placed.standIfNearlyUpright();
         helper.runAtTickTime(60, () -> {
             helper.assertTrue(Math.abs(face(placed).y) < 0.08f, "fell over: " + face(placed).y);
-            helper.assertTrue(placed.getY() - floorTop(helper) > 0.14, "not standing: " + (placed.getY() - floorTop(helper)));
+            helper.assertTrue(placed.getY() - floorTop(helper) > HandsOn.DISC_SIZE * 0.25, "not standing: " + (placed.getY() - floorTop(helper)));
             helper.succeed();
         });
     }
@@ -221,7 +221,8 @@ public class PlacingTests {
             Quaternionf turned = placed.getOrientation();
             for (int i = 0; i < 32; i++) {
                 double angle = Math.PI * 2 * i / 32;
-                Vector3f rim = turned.transform(new Vector3f((float) (Math.cos(angle) * 0.234), (float) (Math.sin(angle) * 0.156), 0));
+                Vector3f rim = turned.transform(new Vector3f((float) (Math.cos(angle) * HandsOn.DISC_SIZE * 15 / 32),
+                    (float) (Math.sin(angle) * HandsOn.DISC_SIZE * 10 / 32), 0));
                 deepest[0] = Math.max(deepest[0], floorTop(helper) - (placed.getY() + rim.y));
             }
         });

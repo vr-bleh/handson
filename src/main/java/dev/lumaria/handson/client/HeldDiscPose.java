@@ -63,7 +63,7 @@ final class HeldDiscPose extends VRHandItemPose {
         // The same turn, size and centring as a placed one, held by the rim.
         pose.mulPose(Axis.YP.rotationDegrees(90));
         pose.translate(HandsOn.HELD_AT_RIM, 0f, 0f);
-        pose.scale(0.5f, 0.5f, 0.5f);
+        pose.scale(HandsOn.DISC_SIZE, HandsOn.DISC_SIZE, HandsOn.DISC_SIZE);
         pose.translate(-1f / 32f, 0f, 0f);
         pose.mulPose(Axis.YP.rotationDegrees(180));
 

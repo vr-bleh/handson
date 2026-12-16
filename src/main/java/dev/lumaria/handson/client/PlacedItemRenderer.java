@@ -1,6 +1,7 @@
 package dev.lumaria.handson.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.lumaria.handson.HandsOn;
 import dev.lumaria.handson.PlacedItem;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -24,7 +25,7 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
     public void render(PlacedItem entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
         pose.pushPose();
         pose.mulPose(entity.getOrientation(partialTick));
-        pose.scale(0.5f, 0.5f, 0.5f);
+        pose.scale(HandsOn.DISC_SIZE, HandsOn.DISC_SIZE, HandsOn.DISC_SIZE);
         // The disc is drawn half a pixel off the middle of its texture.
         pose.translate(-1f / 32f, 0f, 0f);
         items.renderStatic(entity.getItem(), ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY,

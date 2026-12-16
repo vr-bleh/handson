@@ -22,8 +22,11 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public class HandsOn {
     public static final String MODID = "handson";
 
+    /** How big a disc is, as a fraction of a block, in the hand and in the world. */
+    public static final float DISC_SIZE = 0.35f;
+
     /** A held item's middle is this far in front of the hand, which holds it by the rim. */
-    public static final float HELD_AT_RIM = 0.18f;
+    public static final float HELD_AT_RIM = DISC_SIZE * 0.36f;
 
     /** Items that stay where they are put instead of becoming ordinary drops. */
     public static final TagKey<Item> PLACEABLE =
