@@ -17,6 +17,8 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.InteractionHand;
@@ -92,6 +94,7 @@ public abstract class PhysicsEntity extends Entity {
     /** Server: the player whose game is simulating it, and how long since it last said anything. */
     private UUID owner;
     private int silentTicks;
+    private long lastClatter;
 
     /** The shape and motion, only simulated on the server. An oval the size of a disc item. */
     private final DiscBody body = DiscBody.disc();
@@ -385,6 +388,7 @@ public abstract class PhysicsEntity extends Entity {
         silentTicks = 0;
         setPos(news.at());
         Vec3 moving = Throw.velocity(new Vec3(news.velocity()));
+        clatter(getDeltaMovement(), moving);
         setDeltaMovement(moving);
         body.spin.set(news.spin());
         entityData.set(ORIENTATION, new Quaternionf(news.turn()).normalize());
@@ -490,6 +494,21 @@ public abstract class PhysicsEntity extends Entity {
         if (v.lengthSqr() < 0.0025) return new Vec3(x, y, z);
         Vec3 next = new Vec3(x + v.x, y + v.y, z + v.z);
         return level().noCollision(this, AABB.ofSize(next, 0.1, 0.1, 0.1)) ? next : new Vec3(x, y, z);
+    }
+
+    /** A sharp change of speed is a knock against something: let it be heard. */
+    private void clatter(Vec3 before, Vec3 after) {
+        double knock = after.subtract(before).length() - DiscBody.GRAVITY;
+        long now = level().getGameTime();
+        if (knock < 0.07 || now - lastClatter < 4) return;
+        lastClatter = now;
+        level().playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_FRAME_PLACE, SoundSource.PLAYERS,
+            (float) Math.min(0.8, knock * 2), 1.5f + random.nextFloat() * 0.3f);
+    }
+
+    /** Whether it is on the move, as far as this computer can tell. */
+    public boolean isMoving() {
+        return flight != null || isAirborne() || getDeltaMovement().lengthSqr() > 0.003;
     }
 
     public void wake() {
@@ -630,6 +649,7 @@ public abstract class PhysicsEntity extends Entity {
     void store(DiscBody moved, boolean pulled, boolean touched, Collection<DiscBody> all) {
         if (pulled) moved.spin.mul(0.8);
         setPos(moved.position.x, moved.position.y, moved.position.z);
+        clatter(getDeltaMovement(), new Vec3(moved.velocity.x, moved.velocity.y, moved.velocity.z));
         setDeltaMovement(moved.velocity.x, moved.velocity.y, moved.velocity.z);
         entityData.set(ORIENTATION, moved.orientation.get(new Quaternionf()));
         setOnGround(moved.touching());

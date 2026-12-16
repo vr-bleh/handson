@@ -14,6 +14,9 @@ import net.minecraft.world.phys.Vec3;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -43,6 +46,16 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     /** The heading a record went in at, so it comes back the same way round. */
     private static final String HEADING = "handson_yaw";
     private static final int SETTLE_IN_TICKS = 5;
+    /** After popping up, pushes are ignored this long, or the same slap drives it straight back in. */
+    private static final int POPPED_TICKS = 12;
+    /** While guided: the hand's height and the disc's, both above the slot, when they lined up. */
+    private static final EntityDataAccessor<Float> HAND_FROM =
+        SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DISC_FROM =
+        SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.FLOAT);
+    private int popped;
+    /** Client: how long it has been guided, to leave the server's gentle line-up alone. */
+    private int guidedFor;
 
     /*
      * Server. A record is only ever in one place: in this object while any of it shows, in the jukebox once
@@ -88,10 +101,13 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         builder.define(ITEM, ItemStack.EMPTY);
         builder.define(SLOTTED, false);
         builder.define(GUIDED, false);
+        builder.define(HAND_FROM, 0f);
+        builder.define(DISC_FROM, 0f);
     }
 
     @Override
     public void tick() {
+        if (level().isClientSide) guidedFor = entityData.get(GUIDED) ? guidedFor + 1 : 0;
         if (!level().isClientSide && getItem().isEmpty()) {
             discard();
             return;
@@ -163,6 +179,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
             handFrom = real.y;
             heightFrom = Math.max(0, Math.min(half() + 0.02, above));
             settling = SETTLE_IN_TICKS;
+            entityData.set(HAND_FROM, (float) (real.y - pos.getY() - 1));
+            entityData.set(DISC_FROM, (float) heightFrom);
+            click(SoundEvents.ITEM_FRAME_ADD_ITEM, 0.6f, 1.6f);
             settleFrom = position();
             settleTurn.set(turned);
             Vector3f face = getOrientation().transform(new Vector3f(0, 0, 1));
@@ -208,6 +227,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         box.setTheItem(getItem().copy());
         box.getPersistentData().putBoolean(BY_HAND, true);
         box.getPersistentData().putFloat(HEADING, getYRot());
+        click(SoundEvents.WOODEN_BUTTON_CLICK_ON, 1f, 0.8f);
         box.setChanged();
         discard();
     }
@@ -224,6 +244,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
             placeInSlot(-half() * rising / RISE_TICKS);
             return;
         }
+        if (popped > 0) popped--;
         double top = jukebox.getY() + 1;
         for (Player near : level().players()) {
             if (!(near instanceof ServerPlayer player) || player.distanceToSqr(position()) > 16) continue;
@@ -235,7 +256,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
                 Double before = pushers.put(key, real.y);
                 boolean onIt = Math.hypot(real.x - getX(), real.z - getZ()) < 0.2
                     && real.y < top + height + half() + 0.08 && real.y > top + height - 0.25;
-                if (before != null && onIt && real.y < before) {
+                if (popped == 0 && before != null && onIt && real.y < before) {
                     placeInSlot(Math.max(-half(), height - (before - real.y)));
                     if (height <= -half() * 0.8) {
                         goIn();
@@ -274,10 +295,36 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         disc.rising = RISE_TICKS;
         disc.setYRot(box.getPersistentData().contains(HEADING) ? box.getPersistentData().getFloat(HEADING) : yaw);
         disc.entityData.set(SLOTTED, true);
+        disc.popped = POPPED_TICKS;
         disc.placeInSlot(-half());
         level.addFreshEntity(disc);
+        disc.click(SoundEvents.WOODEN_BUTTON_CLICK_OFF, 1f, 1.2f);
         return true;
     }
+
+    private void click(SoundEvent sound, float volume, float pitch) {
+        level().playSound(null, getX(), getY(), getZ(), sound, SoundSource.BLOCKS, volume, pitch);
+    }
+
+    /** The thrower's own screen: while pushing it in, draw it moving with the hand, not a moment behind. */
+    @Override
+    public Pose drawnHere(float partialTick) {
+        Pose free = super.drawnHere(partialTick);
+        if (free != null || !level().isClientSide || !entityData.get(GUIDED) || guidedFor <= SETTLE_IN_TICKS) {
+            return free;
+        }
+        Double hand = handHeight.apply(this);
+        if (hand == null) return null;
+        // Its middle is never more than half its height from the top of the jukebox, a whole number.
+        double top = Math.round(getY());
+        double above = entityData.get(DISC_FROM) + hand - top - entityData.get(HAND_FROM);
+        above = Math.max(-half(), Math.min(half() + 0.02, above));
+        Vec3 at = getPosition(partialTick);
+        return new Pose(new Vec3(at.x, top + above, at.z), getOrientation(partialTick));
+    }
+
+    /** Set by the client: how high its own player's controller is, if that hand holds this. */
+    public static Function<PlacedItem, Double> handHeight = disc -> null;
 
     @Override
     public boolean canGrab(Player player, InteractionHand hand) {

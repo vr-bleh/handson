@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.15.1)
+## Now (0.16.0)
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
 - Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
   gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
@@ -26,6 +26,8 @@ Not yet reviewed line by line.
   and plays once it is all the way in. Let go part way and it stands there; grab it, or push it on with a hand.
   Hit the top to pop the record back up halfway, the same way round as it went in; one you pushed in also comes up when its song ends.
   Walking into a jukebox does not step you up onto it.
+- Feel: controller buzzes (grab, line-up, each notch pushed in, click home), quiet game sounds when a disc knocks
+  into things or the slot clicks, and a squeeze made a moment early still catches a flying disc.
 - Creatures are solid to discs, and the thrower's own screen has the same things in the way as the server.
 - All loose objects are simulated together (`PhysicsWorld`) and trade momentum.
 - VR hands are physical: they nudge and flick discs, and a disc can rest on a hand.

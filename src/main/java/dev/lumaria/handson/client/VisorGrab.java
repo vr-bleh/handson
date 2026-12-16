@@ -2,6 +2,7 @@ package dev.lumaria.handson.client;
 
 import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
+import dev.lumaria.handson.PlacedItem;
 import dev.lumaria.handson.api.DiscBody;
 import dev.lumaria.handson.api.Grabbable;
 import dev.lumaria.handson.api.HeldGrip;
@@ -57,6 +58,83 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     private final Map<HandType, Deque<Vec3>> trail = new EnumMap<>(HandType.class);
     private final Map<HandType, Deque<Quaternionf>> angles = new EnumMap<>(HandType.class);
 
+    /** Hands squeezing for something still on its way, and how long they will wait for it. */
+    private final Map<HandType, Integer> catching = new EnumMap<>(HandType.class);
+    /* What each hand last held, to buzz when that changes. */
+    private final Map<HandType, PhysicsEntity> lastHeld = new EnumMap<>(HandType.class);
+    private final Map<HandType, Boolean> lastGuided = new EnumMap<>(HandType.class);
+    private final Map<HandType, Integer> lastNotch = new EnumMap<>(HandType.class);
+
+    private static void buzz(HandType hand, int micros) {
+        VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(hand, micros);
+    }
+
+    /** Whether something is flying close enough that a squeeze now is meant for it. */
+    private boolean incoming(LocalPlayer player, HandType type) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (local == null || local.getPoseData() == null) return false;
+        Vec3 hand = local.getPoseData().getHand(type).getPositionVec3();
+        return !player.level().getEntitiesOfClass(PhysicsEntity.class, new AABB(hand, hand).inflate(1.2),
+            thing -> !thing.isHeld() && !thing.isFixture() && thing.isMoving()).isEmpty();
+    }
+
+    /** A squeeze made a moment early still takes what arrives. */
+    private void catchArriving(LocalPlayer player) {
+        for (HandType type : HandType.values()) {
+            Integer left = catching.get(type);
+            if (left == null) continue;
+            var local = VisorAPI.client().getVRLocalPlayer();
+            Entity item = target(player, type);
+            if (local != null && local.getPoseData() != null && item != null
+                && item.position().distanceTo(local.getPoseData().getHand(type).getPositionVec3()) <= TOUCH) {
+                send(closing(type == HandType.OFFHAND, type, item));
+                catching.remove(type);
+                buzz(type, 2500);
+            } else if (left <= 0) {
+                catching.remove(type);
+            } else {
+                catching.put(type, left - 1);
+            }
+        }
+    }
+
+    /** Let the controller say what happened: something arrived, lined up, went further in, or went. */
+    private void feel(LocalPlayer player) {
+        for (HandType type : HandType.values()) {
+            InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            PhysicsEntity held = PhysicsEntity.inHand(player, hand);
+            PhysicsEntity before = lastHeld.get(type);
+            boolean guided = held != null && held.isGuided();
+            boolean wasGuided = lastGuided.getOrDefault(type, false);
+            if (held != null && before == null) buzz(type, 2500);
+            // Gone while being pushed in: that is the click of it going home.
+            if (held == null && wasGuided && before != null && before.isRemoved()) buzz(type, 4000);
+            if (guided && !wasGuided) buzz(type, 3000);
+            if (guided) {
+                int notch = (int) Math.floor(held.getY() / 0.03);
+                if (wasGuided && notch != lastNotch.getOrDefault(type, notch)) buzz(type, 700);
+                lastNotch.put(type, notch);
+            }
+            if (held == null) lastHeld.remove(type);
+            else lastHeld.put(type, held);
+            lastGuided.put(type, guided);
+        }
+    }
+
+    /** How high the controller holding this is. */
+    private static Double handHeight(PlacedItem disc) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (player == null || local == null) return null;
+        for (HandType type : HandType.values()) {
+            InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            if (!disc.isHeldBy(player, hand)) continue;
+            var poses = local.getPoseData(PlayerPoseType.RENDER);
+            return poses == null ? null : poses.getHand(type).getPositionVec3().y;
+        }
+        return null;
+    }
+
     static void register() {
         VisorAPI.registerAddon(new VisorGrab());
     }
@@ -65,6 +143,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     public void onAddonLoad() {
         VisorAPI.eventBus().registerListener(this, this);
         PhysicsEntity.heldHere = VisorGrab::heldPose;
+        PlacedItem.handHeight = VisorGrab::handHeight;
         PhysicsEntity.handsHere = this::hands;
         VisorAPI.addonManager().getRegistries().itemPoses().registerComponent(new HeldDiscPose(this));
         NeoForge.EVENT_BUS.addListener(this::outline);
@@ -108,7 +187,14 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                         send(closing(offhand, hand, item));
                     } else {
                         Vec3 box = recordAt(player, hand);
-                        if (box == null) return;
+                        if (box == null) {
+                            // Nothing in reach yet, but if something is on its way, wait for it.
+                            if (!incoming(player, hand)) return;
+                            catching.put(hand, 8);
+                            claimed.add(hand);
+                            event.setCanceled(true);
+                            return;
+                        }
                         send(new Grip(offhand, Grip.FROM_JUKEBOX, new Vector3f(), new Vector3f(), Optional.of(box),
                             new Quaternionf()));
                     }
@@ -117,6 +203,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                 event.setCanceled(true);
             }
         } else if (claimed.remove(hand)) {
+            catching.remove(hand);
             event.setCanceled(true);
             letGo(player, hand, mcHand, offhand);
         }
@@ -297,6 +384,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             angles.clear();
             return;
         }
+        catchArriving(player);
+        feel(player);
         for (HandType type : HandType.values()) {
             Deque<Vec3> points = trail.computeIfAbsent(type, key -> new ArrayDeque<>());
             points.addLast(local.getPoseData().getHand(type).getPositionVec3());

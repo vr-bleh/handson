@@ -827,4 +827,19 @@ public class PlacingTests {
             helper.succeed();
         });
     }
+
+    @GameTest(template = "empty")
+    public static void aSlapCountsAndARestDoesNot(GameTestHelper helper) {
+        double top = 10;
+        // Quick downward hits, including one that has slowed by the last sample.
+        helper.assertTrue(dev.lumaria.handson.Eject.isHit(10.35, 10.2, 10.02, top), "missed a slap");
+        helper.assertTrue(dev.lumaria.handson.Eject.isHit(10.25, 10.06, 10.04, top), "missed a slap that slowed");
+        helper.assertTrue(dev.lumaria.handson.Eject.isHit(10.2, 10.2, 9.8, top), "missed one that went deep");
+        // Laying a hand on it, hovering, moving underneath, or lifting off.
+        helper.assertTrue(!dev.lumaria.handson.Eject.isHit(10.1, 10.08, 10.05, top), "a rest popped it");
+        helper.assertTrue(!dev.lumaria.handson.Eject.isHit(10.5, 10.4, 10.25, top), "popped from the air");
+        helper.assertTrue(!dev.lumaria.handson.Eject.isHit(10.0, 9.9, 9.7, top), "popped from inside");
+        helper.assertTrue(!dev.lumaria.handson.Eject.isHit(10.02, 10.08, 10.3, top), "lifting popped it");
+        helper.succeed();
+    }
 }
