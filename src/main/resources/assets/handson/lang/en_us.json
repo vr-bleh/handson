@@ -1,1 +1,8 @@
-{"entity.handson.placed_item": "Placed Item"}
+{
+  "entity.handson.placed_item": "Placed Item",
+  "item.handson.stats": "Hands On Stats",
+  "itemGroup.handson": "Hands On",
+  "screen.handson.stats": "Your Stats",
+  "stat.handson.speed": "Speed: %s",
+  "stat.handson.strength": "Strength: %s"
+}

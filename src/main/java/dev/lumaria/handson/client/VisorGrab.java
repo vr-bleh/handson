@@ -64,6 +64,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     private final Map<HandType, PhysicsEntity> lastHeld = new EnumMap<>(HandType.class);
     private final Map<HandType, Boolean> lastGuided = new EnumMap<>(HandType.class);
     private final Map<HandType, Integer> lastNotch = new EnumMap<>(HandType.class);
+    private final Climbing climbing = new Climbing();
 
     private static void buzz(HandType hand, int micros) {
         VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(hand, micros);
@@ -188,6 +189,12 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                     } else {
                         Vec3 box = recordAt(player, hand);
                         if (box == null) {
+                            // A wall, a ledge, a ship or a handle: hold on to it.
+                            if (climbing.grab(player, hand)) {
+                                claimed.add(hand);
+                                event.setCanceled(true);
+                                return;
+                            }
                             // Nothing in reach yet, but if something is on its way, wait for it.
                             if (!incoming(player, hand)) return;
                             catching.put(hand, 8);
@@ -205,6 +212,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         } else if (claimed.remove(hand)) {
             catching.remove(hand);
             event.setCanceled(true);
+            if (climbing.release(hand)) return;
             letGo(player, hand, mcHand, offhand);
         }
     }
@@ -236,7 +244,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         HeldGrip grip = held != null ? held.heldGrip() : HeldGrip.byTheRim();
         Vec3 at = where.add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
         Quaternionf facing = turn.mul(grip.turn(), new Quaternionf());
-        Vector3f velocity = speed(type);
+        // Stronger arms throw harder.
+        Vector3f velocity = speed(type).mul((float) dev.lumaria.handson.Stats.mine().throwScale());
         Vector3f twist = spin(type);
         send(new Grip(offhand, Grip.LET_GO, velocity, twist, Optional.of(at), facing));
         if (held != null) held.guessReleased(hand, new PhysicsEntity.Pose(at, facing), new Vec3(velocity), twist);

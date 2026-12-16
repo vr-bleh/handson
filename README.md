@@ -4,7 +4,16 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.16.0)
+## Now (0.17.0)
+- **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
+  it to open the menu. Speed: walking, and how fast you pull yourself when climbing. Strength: how heavy a ship
+  you can lift or shove, and how hard you throw.
+- **Climbing:** squeeze grip with an empty hand on any block, or on a ship, and it holds on where it is; move
+  your hand and your body goes the other way. Open the grip to let go, keeping your swing.
+- **Create Aeronautics handles:** squeeze grip on one. With your feet on something (and not on that ship), your
+  hand drags the handle and its ship, up to your strength; with nothing under you, you hang from it and it pulls
+  you along. Create's crouch and plain clicks in one.
+- **Shoving ships:** a VR hand moving into a Sable ship you are not standing on pushes it at that point.
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
 - Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
   gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
@@ -57,5 +66,6 @@ Not yet reviewed line by line.
 1. Hold things that are not discs.
 
 ## Build
-Java 21. Put the Visor jar (0.6.1, NeoForge 1.21.1) in `libs/`; it is not included here.
+Java 21. Put the Visor jar (0.6.1, NeoForge 1.21.1) and the Sable jar (2.0.6) with its nested
+`sable-companion-common` jar in `libs/`; they are not included here. Both are optional at run time.
 `gradlew build` makes the jar, `gradlew runGameTestServer` runs the tests.

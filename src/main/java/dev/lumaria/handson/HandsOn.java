@@ -10,6 +10,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.HitResult;
@@ -50,11 +52,28 @@ public class HandsOn {
             .sized(0.4f, 0.125f).clientTrackingRange(8).updateInterval(1)
             .build("placed_item"));
 
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MODID);
+    public static final DeferredHolder<Item, StatsItem> STATS_ITEM =
+        ITEMS.register("stats", () -> new StatsItem(new Item.Properties().stacksTo(1)));
+
+    public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("handson",
+        () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.handson"))
+            .icon(() -> new ItemStack(STATS_ITEM.get()))
+            .displayItems((parameters, output) -> output.accept(STATS_ITEM.get()))
+            .build());
+
     public HandsOn(IEventBus modBus) {
         ENTITIES.register(modBus);
         COMPONENTS.register(modBus);
+        ITEMS.register(modBus);
+        TABS.register(modBus);
+        Stats.register(modBus);
         modBus.addListener(Grip::register);
         modBus.addListener(Flight::register);
+        modBus.addListener(Hold::register);
+        Hold.registerEvents();
         PhysicsWorld.register();
         Eject.register();
         NeoForge.EVENT_BUS.addListener(HandsOn::onToss);

@@ -112,6 +112,11 @@ public final class Hands {
         return limb.rods;
     }
 
+    /** Where a VR controller really is, or null if the player is not in VR. */
+    public static Vec3 vrHand(ServerPlayer player, InteractionHand hand) {
+        return ModList.get().isLoaded("visor") ? VisorHands.handPosition(player, hand) : null;
+    }
+
     /** Where the controller really is, without stopping at anything. */
     public static Vec3 tracked(ServerPlayer player, InteractionHand hand) {
         Vec3 real = ModList.get().isLoaded("visor") ? VisorHands.handPosition(player, hand) : null;

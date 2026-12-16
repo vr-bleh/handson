@@ -118,6 +118,8 @@ configurations {
 dependencies {
     // Visor is optional at run time; put its jar in libs/ to build.
     compileOnly fileTree(dir: "libs", include: "Visor-*.jar")
+    // Sable (and its companion API), for Create Aeronautics ships. Only used when Sable is installed.
+    compileOnly fileTree(dir: "libs", include: "sable-*.jar")
 
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
