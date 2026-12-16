@@ -457,7 +457,7 @@ public class PlacingTests {
         helper.assertTrue(stopped.x < face - 0.05, "went in: " + (stopped.x - face));
         // Reaching far past never takes it through; it stays on the body's side.
         for (int i = 0; i < 20; i++) {
-            Vector3d far = move(helper, hand, new Vec3(4.8, 2.5, 2.5));
+            Vector3d far = move(helper, hand, new Vec3(3.9, 2.5, 2.5));
             helper.assertTrue(far.x < face - 0.04, "went through: " + (far.x - face));
         }
         helper.succeed();

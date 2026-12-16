@@ -61,6 +61,13 @@ public final class HandBody {
      * any wall.
      */
     public Vector3d follow(Boxes world, Vector3d real, List<Part> parts, double speed, Vector3d home) {
+        // Not tracked: take it as it is, and start afresh from the body when it comes back.
+        if (!(real.distance(home) <= FARTHEST)) {
+            placed = false;
+            held = false;
+            returning = false;
+            return new Vector3d(real);
+        }
         if (!placed) {
             at.set(home);
             placed = true;
@@ -161,6 +168,8 @@ public final class HandBody {
             for (BlockPos pos : BlockPos.betweenClosed(
                     BlockPos.containing(region.minX, region.minY - 0.5, region.minZ),
                     BlockPos.containing(region.maxX, region.maxY, region.maxZ))) {
+                // Looking into a chunk that is not loaded would load it, which stalls the game.
+                if (!level.hasChunkAt(pos)) continue;
                 for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
                     AABB placedBox = box.move(pos);
                     if (placedBox.intersects(region)) found.add(placedBox);
