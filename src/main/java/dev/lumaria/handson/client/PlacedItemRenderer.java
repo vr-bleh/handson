@@ -11,7 +11,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 
-/** Draws the item lying flat, using the item's own model. */
+/** Draws the item turned the way its physics has it, using the item's own model. */
 public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
     private final ItemRenderer items;
 
@@ -23,9 +23,10 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
     @Override
     public void render(PlacedItem entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
         pose.pushPose();
-        pose.translate(0, 0.02, 0);
         pose.mulPose(entity.getOrientation(partialTick));
         pose.scale(0.5f, 0.5f, 0.5f);
+        // The disc is drawn half a pixel off the middle of its texture.
+        pose.translate(-1f / 32f, 0f, 0f);
         items.renderStatic(entity.getItem(), ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY,
             pose, buffers, entity.level(), entity.getId());
         pose.popPose();

@@ -48,7 +48,7 @@ public class HandsOn {
         Vec3 spot = ModList.get().isLoaded("visor") ? VisorHands.activeHandPosition(player) : null;
         if (spot == null) {
             if (!player.isShiftKeyDown()) return;
-            spot = lookedAt(player);
+            spot = lookedAt(player).add(0, 0.03, 0);
         }
 
         event.setCanceled(true);

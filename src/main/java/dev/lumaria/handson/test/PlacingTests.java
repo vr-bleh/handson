@@ -4,6 +4,8 @@ import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
 import dev.lumaria.handson.PlacedItem;
 import java.util.List;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -62,16 +64,34 @@ public class PlacingTests {
         helper.succeed();
     }
 
+    /** How far the middle of a disc lying flat is above the floor. */
+    private static final double FLAT = 0.018;
+
+    private static double floorTop(GameTestHelper helper) {
+        return helper.absolutePos(new BlockPos(2, 2, 2)).getY();
+    }
+
+    private static Vector3f face(PlacedItem placed) {
+        return placed.getOrientation().transform(new Vector3f(0, 0, 1));
+    }
+
+    private static void assertRestsFlat(GameTestHelper helper, PlacedItem placed, double surface) {
+        double height = placed.getY() - surface;
+        helper.assertTrue(Math.abs(height - FLAT) < 0.012, "height " + height);
+        helper.assertTrue(Math.abs(face(placed).y) > 0.99f, "not flat: " + face(placed).y);
+        helper.assertTrue(placed.getDeltaMovement().length() < 0.01, "still moving");
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void fallsRestsAndFallsAgain(GameTestHelper helper) {
         PlacedItem placed = spawn(helper);
-        double floorTop = helper.absolutePos(new BlockPos(2, 2, 2)).getY();
-        helper.runAtTickTime(40, () -> {
-            helper.assertTrue(Math.abs(placed.getY() - floorTop) < 0.01, "not resting on the floor: " + (placed.getY() - floorTop));
+        placed.layFlat();
+        helper.runAtTickTime(60, () -> {
+            assertRestsFlat(helper, placed, floorTop(helper));
             helper.setBlock(new BlockPos(2, 1, 2), Blocks.AIR);
         });
-        helper.runAtTickTime(60, () -> {
-            helper.assertTrue(placed.getY() < floorTop - 0.5, "did not fall when the block went");
+        helper.runAtTickTime(90, () -> {
+            helper.assertTrue(placed.getY() < floorTop(helper) - 0.5, "did not fall when the block went");
             helper.succeed();
         });
     }
@@ -127,53 +147,113 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)
-    public static void thrownItemTravelsBouncesAndStops(GameTestHelper helper) {
+    public static void thrownItemTravelsAndStops(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MUSIC_DISC_CAT));
-        new Grip(false, Grip.LET_GO, new org.joml.Vector3f(0.15f, 0.25f, 0f),
-            new org.joml.Vector3f()).apply(player);
+        new Grip(false, Grip.LET_GO, new Vector3f(0.15f, 0.25f, 0f),
+            new Vector3f()).apply(player);
         helper.assertTrue(player.getMainHandItem().isEmpty(), "still held");
         List<PlacedItem> thrown = helper.getLevel().getEntitiesOfClass(PlacedItem.class, player.getBoundingBox().inflate(4));
         helper.assertTrue(thrown.size() == 1, "nothing was thrown");
         PlacedItem placed = thrown.get(0);
         double startX = placed.getX();
-        boolean[] bounced = {false};
-        double[] lastY = {0};
-        helper.onEachTick(() -> {
-            double y = placed.getDeltaMovement().y;
-            if (lastY[0] < -0.15 && y > 0) bounced[0] = true;
-            lastY[0] = y;
-        });
-        helper.runAtTickTime(100, () -> {
+        helper.runAtTickTime(150, () -> {
             helper.assertTrue(placed.getX() - startX > 0.7, "went only " + (placed.getX() - startX));
-            helper.assertTrue(bounced[0], "did not bounce");
-            helper.assertTrue(placed.onGround() && !placed.isAirborne() && placed.getDeltaMovement().horizontalDistance() < 0.01,
-                "still moving");
+            assertRestsFlat(helper, placed, floorTop(helper));
             helper.succeed();
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
-    public static void slidesOffAnEdgeInsteadOfFloating(GameTestHelper helper) {
+    /** A disc set down with a given attitude, its middle at a height above the floor. */
+    private static PlacedItem setDown(GameTestHelper helper, double x, double height, Quaternionf attitude) {
         floor(helper);
-        helper.setBlock(new BlockPos(2, 2, 2), Blocks.STONE);
-        // Just past the block's side: its box still catches the top, its middle does not.
-        PlacedItem placed = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(3.1, 3.2, 2.5));
+        PlacedItem placed = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(x, 2 + height, 2.5));
         placed.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
-        double floorTop = helper.absolutePos(new BlockPos(2, 2, 2)).getY();
+        placed.setTumble(attitude, new Vector3f());
+        return placed;
+    }
+
+    private static Quaternionf lying() {
+        return new Quaternionf().rotationX((float) (-Math.PI / 2));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void bouncesWhenItLandsFlat(GameTestHelper helper) {
+        PlacedItem placed = setDown(helper, 2.5, 1.5, lying());
+        boolean[] bounced = {false};
+        helper.onEachTick(() -> {
+            if (placed.getDeltaMovement().y > 0.02) bounced[0] = true;
+        });
         helper.runAtTickTime(60, () -> {
-            helper.assertTrue(Math.abs(placed.getY() - floorTop) < 0.01, "still up there: " + (placed.getY() - floorTop));
+            helper.assertTrue(bounced[0], "did not bounce");
+            assertRestsFlat(helper, placed, floorTop(helper));
             helper.succeed();
         });
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
-    public static void landsFlatAfterTumbling(GameTestHelper helper) {
-        PlacedItem placed = spawn(helper);
-        placed.setTumble(new org.joml.Quaternionf().rotationXYZ(0.3f, 1.1f, 0.2f), new org.joml.Vector3f(0.5f, 0.1f, 0.3f));
+    public static void standsOnItsRimWhenLetGoUpright(GameTestHelper helper) {
+        // Ten degrees off upright, which a hand easily is.
+        PlacedItem placed = setDown(helper, 2.5, 0.19, new Quaternionf().rotationX((float) Math.toRadians(10)));
+        placed.standIfNearlyUpright();
         helper.runAtTickTime(60, () -> {
-            org.joml.Vector3f face = placed.getOrientation().transform(new org.joml.Vector3f(0, 0, 1));
-            helper.assertTrue(Math.abs(face.y) > 0.99f, "not lying flat: " + face.y);
+            helper.assertTrue(Math.abs(face(placed).y) < 0.08f, "fell over: " + face(placed).y);
+            helper.assertTrue(placed.getY() - floorTop(helper) > 0.14, "not standing: " + (placed.getY() - floorTop(helper)));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void topplesWhenTiltedTooFar(GameTestHelper helper) {
+        PlacedItem placed = setDown(helper, 2.5, 0.2, new Quaternionf().rotationX((float) Math.toRadians(35)));
+        placed.standIfNearlyUpright();
+        helper.runAtTickTime(60, () -> {
+            assertRestsFlat(helper, placed, floorTop(helper));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void doesNotSinkIntoTheFloorOnLanding(GameTestHelper helper) {
+        PlacedItem placed = setDown(helper, 2.5, 1.5, new Quaternionf().rotationXYZ(0.7f, 0.3f, 0.9f));
+        double[] deepest = {0};
+        helper.onEachTick(() -> {
+            Quaternionf turned = placed.getOrientation();
+            for (int i = 0; i < 32; i++) {
+                double angle = Math.PI * 2 * i / 32;
+                Vector3f rim = turned.transform(new Vector3f((float) (Math.cos(angle) * 0.234), (float) (Math.sin(angle) * 0.156), 0));
+                deepest[0] = Math.max(deepest[0], floorTop(helper) - (placed.getY() + rim.y));
+            }
+        });
+        helper.runAtTickTime(80, () -> {
+            helper.assertTrue(deepest[0] < 0.03, "sank " + deepest[0]);
+            assertRestsFlat(helper, placed, floorTop(helper));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void tipsOffAnEdgeWhenItsMiddleIsPastIt(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(2, 2, 2), Blocks.STONE);
+        // The block ends at x = 3. The middle is just past it, most of the near half is not.
+        PlacedItem placed = setDown(helper, 3.04, 1.05, lying());
+        double[] mostTilted = {1};
+        helper.onEachTick(() -> {
+            if (placed.getY() > floorTop(helper) + 0.6) mostTilted[0] = Math.min(mostTilted[0], Math.abs(face(placed).y));
+        });
+        helper.runAtTickTime(80, () -> {
+            helper.assertTrue(mostTilted[0] < 0.9, "did not tilt over the edge: " + mostTilted[0]);
+            helper.assertTrue(placed.getY() < floorTop(helper) + 0.3, "still up there");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void staysOnAnEdgeWhenItsMiddleIsNotPastIt(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(2, 2, 2), Blocks.STONE);
+        PlacedItem placed = setDown(helper, 2.93, 1.05, lying());
+        helper.runAtTickTime(60, () -> {
+            assertRestsFlat(helper, placed, floorTop(helper) + 1);
             helper.succeed();
         });
     }

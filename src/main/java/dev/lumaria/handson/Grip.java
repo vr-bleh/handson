@@ -67,7 +67,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         ItemStack held = player.getItemInHand(hand);
         if (!held.is(HandsOn.PLACEABLE)) return;
         Vec3 spot = ModList.get().isLoaded("visor") ? VisorHands.handPosition(player, hand) : null;
-        PlacedItem placed = HandsOn.place(player, held.split(1), spot != null ? spot : HandsOn.lookedAt(player));
+        PlacedItem placed = HandsOn.place(player, held.split(1), spot != null ? spot : HandsOn.lookedAt(player).add(0, 0.03, 0));
         Vec3 throwing = new Vec3(velocity);
         if (!Double.isFinite(throwing.lengthSqr()) || !spin.isFinite()) return;
         double speed = throwing.length();
@@ -85,5 +85,6 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         }
         if (turning.length() > FASTEST_SPIN) turning.normalize(FASTEST_SPIN);
         placed.setTumble(turned, turning);
+        placed.standIfNearlyUpright();
     }
 }

@@ -106,12 +106,13 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
         if (!getItem().isEmpty()) tag.put("Item", getItem().save(registryAccess()));
     }
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         setItem(ItemStack.parseOptional(registryAccess(), tag.getCompound("Item")));
-        layFlat();
+        super.readAdditionalSaveData(tag);
     }
 }

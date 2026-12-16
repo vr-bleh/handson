@@ -1,7 +1,11 @@
 package dev.lumaria.handson.api;
 
 import dev.lumaria.handson.Hands;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -9,15 +13,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * A small loose object: it falls, bounces, slides to a stop, can be thrown, and can be pulled
+ * A small loose object with rigid-body physics ({@link DiscBody}): it can be thrown, and pulled
  * through the air into a hand. The server moves it; clients only follow.
  */
 public abstract class PhysicsEntity extends Entity {
@@ -25,7 +29,8 @@ public abstract class PhysicsEntity extends Entity {
         SynchedEntityData.defineId(PhysicsEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Quaternionf> ORIENTATION =
         SynchedEntityData.defineId(PhysicsEntity.class, EntityDataSerializers.QUATERNION);
-    private static final double GRAVITY = 0.04;
+    /** Ticks of lying still before it stops being simulated. */
+    private static final int SETTLE_TICKS = 8;
     private static final int PULL_LIMIT_TICKS = 30;
 
     private UUID puller;
@@ -36,8 +41,12 @@ public abstract class PhysicsEntity extends Entity {
     private double lerpX, lerpY, lerpZ;
     private boolean highlighted;
 
-    /** How it is turning: the axis, scaled by radians per tick. */
-    private final Vector3f spin = new Vector3f();
+    /** The shape and motion, only simulated on the server. An oval the size of a disc item. */
+    private final DiscBody body = new DiscBody(0.234, 0.156, 0.018);
+    private int stillTicks;
+    private boolean asleep;
+    /** The blocks it was resting against, to wake up when they change. */
+    private final Map<BlockPos, BlockState> restingOn = new HashMap<>();
     private final Quaternionf shownBefore = new Quaternionf();
     private final Quaternionf shown = new Quaternionf();
 
@@ -59,7 +68,23 @@ public abstract class PhysicsEntity extends Entity {
     /** Set how it is turned and how it is turning, as when a hand lets go of it. */
     public void setTumble(Quaternionf orientation, Vector3f turning) {
         entityData.set(ORIENTATION, new Quaternionf(orientation).normalize());
-        spin.set(turning);
+        body.spin.set(turning);
+        wake();
+    }
+
+    /** Stand it on its rim if it was let go of gently and nearly upright. */
+    public void standIfNearlyUpright() {
+        body.orientation.set(getOrientation());
+        body.velocity.set(getDeltaMovement().x, getDeltaMovement().y, getDeltaMovement().z);
+        if (body.standIfNearlyUpright()) {
+            entityData.set(ORIENTATION, body.orientation.get(new Quaternionf()));
+            setDeltaMovement(Vec3.ZERO);
+        }
+    }
+
+    public void wake() {
+        asleep = false;
+        stillTicks = 0;
     }
 
     /** Lie flat, facing the current yaw. */
@@ -68,7 +93,7 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     public static Quaternionf flat(float yaw) {
-        return new Quaternionf().rotationY((float) Math.toRadians(-yaw)).rotateX((float) (Math.PI / 2));
+        return new Quaternionf().rotationY((float) Math.toRadians(-yaw)).rotateX((float) (-Math.PI / 2));
     }
 
     public Quaternionf getOrientation() {
@@ -85,6 +110,7 @@ public abstract class PhysicsEntity extends Entity {
         puller = player.getUUID();
         pullHand = hand;
         pullTicks = 0;
+        wake();
     }
 
     public boolean isPulledBy(ServerPlayer player, InteractionHand hand) {
@@ -113,11 +139,15 @@ public abstract class PhysicsEntity extends Entity {
             }
             return;
         }
+        if (asleep) {
+            if (getDeltaMovement().lengthSqr() == 0 && !supportChanged()) return;
+            wake();
+        }
         Vec3 velocity = getDeltaMovement();
-        if (puller != null) velocity = pullVelocity(velocity);
+        boolean pulled = puller != null;
+        if (pulled) velocity = pullVelocity(velocity);
         if (isRemoved()) return;
-        if (puller == null) velocity = velocity.add(0, -GRAVITY, 0);
-        step(velocity);
+        simulate(velocity, pulled);
     }
 
     private Vec3 pullVelocity(Vec3 velocity) {
@@ -128,7 +158,7 @@ public abstract class PhysicsEntity extends Entity {
             stopPull();
             return velocity;
         }
-        Vec3 to = Hands.position(player, pullHand).subtract(getBoundingBox().getCenter());
+        Vec3 to = Hands.position(player, pullHand).subtract(position());
         double distance = to.length();
         if (distance < 0.4) {
             InteractionHand hand = pullHand;
@@ -140,77 +170,77 @@ public abstract class PhysicsEntity extends Entity {
         return to.scale(Math.min(distance, 0.15 + pullTicks * 0.06) / distance);
     }
 
-    private void step(Vec3 velocity) {
-        Vec3 before = position();
-        move(MoverType.SELF, velocity);
-        Vec3 moved = position().subtract(before);
+    private void simulate(Vec3 velocity, boolean pulled) {
+        body.position.set(getX(), getY(), getZ());
+        body.velocity.set(velocity.x, velocity.y, velocity.z);
+        body.orientation.set(getOrientation()).normalize();
+        if (pulled) body.spin.mul(0.8);
+        body.step(this::solidAt, pulled ? 0 : DiscBody.GRAVITY);
 
-        double x = velocity.x, y = velocity.y, z = velocity.z;
-        if (Math.abs(moved.x - x) > 1.0e-6) x = -x * 0.4;
-        if (Math.abs(moved.z - z) > 1.0e-6) z = -z * 0.4;
-        if (Math.abs(moved.y - y) > 1.0e-6) {
-            y = y < -0.15 ? -y * 0.35 : 0;
-            if (onGround()) {
-                x *= 0.6;
-                z *= 0.6;
+        setPos(body.position.x, body.position.y, body.position.z);
+        setDeltaMovement(body.velocity.x, body.velocity.y, body.velocity.z);
+        entityData.set(ORIENTATION, body.orientation.get(new Quaternionf()));
+        setOnGround(body.touching());
+        entityData.set(AIRBORNE, !body.touching());
+
+        boolean still = !pulled && body.touching() && body.velocity.length() < 0.008 && body.spin.length() < 0.04;
+        stillTicks = still ? stillTicks + 1 : 0;
+        if (stillTicks >= SETTLE_TICKS) fallAsleep();
+    }
+
+    private void fallAsleep() {
+        asleep = true;
+        body.spin.zero();
+        setDeltaMovement(Vec3.ZERO);
+        entityData.set(AIRBORNE, false);
+        restingOn.clear();
+        AABB around = getBoundingBox().inflate(0.05).expandTowards(0, -0.1, 0);
+        BlockPos.betweenClosedStream(around).forEach(pos -> restingOn.put(pos.immutable(), level().getBlockState(pos)));
+    }
+
+    private boolean supportChanged() {
+        for (Map.Entry<BlockPos, BlockState> entry : restingOn.entrySet()) {
+            if (level().getBlockState(entry.getKey()) != entry.getValue()) return true;
+        }
+        return restingOn.isEmpty();
+    }
+
+    /** The collision box containing a point, including tall ones such as fences from the block below. */
+    private AABB solidAt(double x, double y, double z) {
+        BlockPos pos = BlockPos.containing(x, y, z);
+        for (BlockPos check : new BlockPos[] {pos, pos.below()}) {
+            for (AABB box : level().getBlockState(check).getCollisionShape(level(), check).toAabbs()) {
+                AABB placed = box.move(check);
+                if (placed.contains(x, y, z)) return placed;
             }
         }
-        if (Math.abs(x) < 0.005) x = 0;
-        if (Math.abs(z) < 0.005) z = 0;
-        boolean airborne = !onGround() || y > 0.01;
-        if (!airborne) {
-            Vec3 slide = offTheEdge();
-            if (slide != null) {
-                x = slide.x;
-                z = slide.z;
-            }
+        return null;
+    }
+
+    /** The position is the middle of the object, so it can turn about it. */
+    @Override
+    protected AABB makeBoundingBox() {
+        return AABB.ofSize(position(), 0.4, 0.4, 0.4);
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag tag) {
+        Quaternionf turned = getOrientation();
+        tag.putFloat("TurnX", turned.x);
+        tag.putFloat("TurnY", turned.y);
+        tag.putFloat("TurnZ", turned.z);
+        tag.putFloat("TurnW", turned.w);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag tag) {
+        if (tag.contains("TurnW")) {
+            entityData.set(ORIENTATION, new Quaternionf(tag.getFloat("TurnX"), tag.getFloat("TurnY"),
+                tag.getFloat("TurnZ"), tag.getFloat("TurnW")).normalize());
+        } else {
+            layFlat();
         }
-        setDeltaMovement(x * 0.99, y * 0.99, z * 0.99);
-        entityData.set(AIRBORNE, airborne);
-        if (airborne) turn(); else settle();
-    }
-
-    /** If its middle hangs over nothing, the way to slide so it drops off instead of floating. */
-    private Vec3 offTheEdge() {
-        if (supported(0, 0)) return null;
-        Vec3 held = Vec3.ZERO;
-        for (int i = -1; i <= 1; i++) {
-            for (int k = -1; k <= 1; k++) {
-                if (supported(i * 0.19, k * 0.19)) held = held.add(i, 0, k);
-            }
-        }
-        return held.lengthSqr() < 0.1 ? null : held.normalize().scale(-0.06);
-    }
-
-    private boolean supported(double dx, double dz) {
-        double px = getX() + dx, pz = getZ() + dz;
-        return !level().noCollision(this, new AABB(px - 0.01, getY() - 0.1, pz - 0.01, px + 0.01, getY() - 0.001, pz + 0.01));
-    }
-
-    private void turn() {
-        float angle = spin.length();
-        if (angle < 1.0e-4f) return;
-        Vector3f axis = new Vector3f(spin).div(angle);
-        Quaternionf turned = new Quaternionf().rotationAxis(angle, axis.x, axis.y, axis.z).mul(getOrientation());
-        entityData.set(ORIENTATION, turned.normalize());
-        spin.mul(0.98f);
-    }
-
-    /** Fall flat, keeping the heading it landed with. */
-    private void settle() {
-        spin.zero();
-        Quaternionf now = getOrientation();
-        Vector3f face = now.transform(new Vector3f(0, 0, 1));
-        Vector3f top = now.transform(new Vector3f(0, 1, 0));
-        float side = face.y > 0 ? -1f : 1f;
-        float yaw = getYRot();
-        if (top.x * top.x + top.z * top.z > 0.04f) {
-            yaw = (float) -Math.toDegrees(Math.atan2(side * top.x, side * top.z));
-        }
-        Quaternionf target = new Quaternionf().rotationY((float) Math.toRadians(-yaw)).rotateX(side * (float) (Math.PI / 2));
-        if (Math.abs(now.dot(target)) > 0.9999f) return;
-        setYRot(yaw);
-        entityData.set(ORIENTATION, now.slerp(target, 0.5f));
+        wake();
     }
 
     @Override

@@ -4,10 +4,11 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.4.0)
+## Now (0.5.0)
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
-- Discs have physics: they fall, bounce, slide to a stop, drop off edges and can be thrown. They leave the hand at its angle
-  and with its twist, and lie flat where they land. In VR, hitting a disc does not take it (a throw would).
+- Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
+  gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
+  and with its twist, and come to rest however they fall. In VR, hitting a disc does not take it (a throw would).
 - **VR grab:** reach for a disc, or point at one up to 3 blocks away, with an empty hand; it gets an outline. Squeeze
   grip to take it: up close it is in your hand at once, from further it flies over (keep squeezing). Open your grip
   to let go. Grip still opens Visor's hotbar otherwise.
@@ -18,7 +19,8 @@ Not yet reviewed line by line.
 ## Using the grabbing and physics in another mod (for the menu)
 - `dev.lumaria.handson.api.Grabbable`: implement it on any entity and the grip, aiming and outline work for it.
   `grab` is called on the server when a hand closes on it.
-- `dev.lumaria.handson.api.PhysicsEntity`: extend it for the falling, bouncing, throwing (`setDeltaMovement`) and
+- `dev.lumaria.handson.api.PhysicsEntity`: extend it for the physics (shape and motion are in `DiscBody`, an oval
+  plate for now; positions are the middle of the object), throwing (`setDeltaMovement`) and
   `pullTo(player, hand)`; `reachedHand` is called when it arrives.
 - `PlacedItem` is the worked example of both.
 - Grip handling lives in `client/VisorGrab` (client) and `Grip` (the packet the server checks).
