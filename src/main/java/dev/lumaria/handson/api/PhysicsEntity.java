@@ -1,7 +1,9 @@
 package dev.lumaria.handson.api;
 
 import dev.lumaria.handson.Hands;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -80,9 +82,16 @@ public abstract class PhysicsEntity extends Entity {
     private int pullTicks;
 
     private int lerpSteps;
+    private boolean heardPosition;
+    /* What is left of the difference between our throw and the server's, being smoothed away. */
+    private static final int EASE_TICKS = 8;
+    private int easeTicks;
+    private Vec3 easeOffset = Vec3.ZERO;
+    private final Quaternionf easeTurn = new Quaternionf();
+    /** Where our throw has been lately, to compare the server's (older) news against. */
+    private final Deque<Vector3d> trail = new ArrayDeque<>();
     /** How far a hand carried it in the last tick, so a held object can knock others. */
     private Vec3 carried = Vec3.ZERO;
-    private int unheard;
     private double lerpX, lerpY, lerpZ;
     private boolean highlighted;
 
@@ -249,6 +258,7 @@ public abstract class PhysicsEntity extends Entity {
         guessGrip = grip;
         guessHeld = 10;
         flight = null;
+        easeTicks = 0;
     }
 
     /** Client: fly off from here at once, simulated here the same way the server will. */
@@ -264,6 +274,8 @@ public abstract class PhysicsEntity extends Entity {
         flight.standIfNearlyUpright();
         flightTicks = 0;
         heardFromServer = false;
+        easeTicks = 0;
+        trail.clear();
         setPos(from.position());
         advanceFlight();
     }
@@ -272,7 +284,14 @@ public abstract class PhysicsEntity extends Entity {
     public Pose drawnHere(float partialTick) {
         Pose held = heldHere.apply(this, true);
         if (held != null) return held;
-        if (flight == null) return null;
+        if (flight == null) {
+            if (easeTicks <= 0) return null;
+            // Mostly ours at first, all the server's by the end, gently at both.
+            float left = Math.max(0, Math.min(1, (easeTicks - partialTick) / EASE_TICKS));
+            left = left * left * (3 - 2 * left);
+            Quaternionf server = new Quaternionf(shownBefore).slerp(shown, partialTick);
+            return new Pose(getPosition(partialTick).add(easeOffset.scale(left)), server.slerp(easeTurn, left));
+        }
         Vector3d at = new Vector3d(flightFrom).lerp(flight.position, partialTick);
         Quaterniond turn = new Quaterniond(flightFromTurn).slerp(flight.orientation, partialTick);
         return new Pose(new Vec3(at.x, at.y, at.z), turn.get(new Quaternionf()));
@@ -282,6 +301,8 @@ public abstract class PhysicsEntity extends Entity {
     private void advanceFlight() {
         flightFrom.set(flight.position);
         flightFromTurn.set(flight.orientation);
+        trail.addLast(new Vector3d(flight.position));
+        if (trail.size() > 12) trail.removeFirst();
         flight.gravity = DiscBody.GRAVITY;
         flight.limbs.clear();
         flight.limbs.addAll(mobs());
@@ -307,16 +328,55 @@ public abstract class PhysicsEntity extends Entity {
         boolean lost = flightTicks > 10 && lerpSteps > 0
             && flight.position.distance(lerpX, lerpY, lerpZ) > 2.5;
         if (atRest || caught || refused || lost || flightTicks > 100) {
-            flight = null;
-            // The server's copy takes over, turning across from ours over one tick.
-            shown.set(entityData.get(ORIENTATION));
+            handBack();
             return false;
         }
+        steerTowardServer();
         setPos(flight.position.x, flight.position.y, flight.position.z);
         shown.set(flight.orientation.get(new Quaternionf()));
         shownBefore.set(shown);
         advanceFlight();
         return true;
+    }
+
+    private void handBack() {
+        Vec3 ours = new Vec3(flight.position.x, flight.position.y, flight.position.z);
+        easeTurn.set(flight.orientation.get(new Quaternionf()));
+        flight = null;
+        trail.clear();
+        Vec3 theirs = heardPosition ? new Vec3(lerpX, lerpY, lerpZ) : ours;
+        easeOffset = ours.subtract(theirs);
+        // Far apart means something went quite differently; still ease, but never across the room.
+        easeTicks = easeOffset.lengthSqr() < 9 ? EASE_TICKS : 0;
+        setPos(theirs);
+        xo = theirs.x;
+        yo = theirs.y;
+        zo = theirs.z;
+        lerpSteps = 0;
+        shown.set(entityData.get(ORIENTATION));
+        shownBefore.set(shown);
+    }
+
+    /**
+     * The server's news is a little old, so compare it with where ours has been, not where it is.
+     * If it lies on our path the two agree; if it is off to one side, lean that way.
+     */
+    private void steerTowardServer() {
+        if (lerpSteps <= 0 || flightTicks < 4) return;
+        lerpSteps = 0;
+        Vector3d nearest = null;
+        double best = Double.MAX_VALUE;
+        for (Vector3d past : trail) {
+            double distance = past.distanceSquared(lerpX, lerpY, lerpZ);
+            if (distance < best) {
+                best = distance;
+                nearest = past;
+            }
+        }
+        if (nearest == null || best < 0.02 * 0.02 || best > 2.25) return;
+        Vector3d lean = new Vector3d(lerpX, lerpY, lerpZ).sub(nearest).mul(0.25);
+        flight.position.add(lean);
+        for (Vector3d past : trail) past.add(lean);
     }
 
     /** Server: put it away, in that player's inventory. */
@@ -431,14 +491,12 @@ public abstract class PhysicsEntity extends Entity {
             shownBefore.set(shown);
             shown.set(entityData.get(ORIENTATION));
             if (tickCount <= 1) shownBefore.set(shown);
-            // What arrives is where it was a tick ago, and the first update of a new entity is never
-            // sent. Carry its speed forward so a throw does not hang in the air before it goes.
+            if (easeTicks > 0) easeTicks--;
             if (lerpSteps > 0) {
-                setPos(ahead(lerpX, lerpY, lerpZ));
+                // Only a brand new one is carried forward, so it does not hang before moving. Guessing
+                // ahead for the rest overshoots where they stop, and they visibly jump back.
+                setPos(tickCount <= 3 ? ahead(lerpX, lerpY, lerpZ) : new Vec3(lerpX, lerpY, lerpZ));
                 lerpSteps = 0;
-                unheard = 0;
-            } else if (isAirborne() && unheard++ < 2) {
-                setPos(ahead(getX(), getY(), getZ()));
             }
             return;
         }
@@ -577,6 +635,7 @@ public abstract class PhysicsEntity extends Entity {
         lerpX = x;
         lerpY = y;
         lerpZ = z;
+        heardPosition = true;
         // Catch up in one tick. Smoothing over several makes a falling object trail behind.
         lerpSteps = 1;
         setRot(yRot, xRot);
