@@ -112,6 +112,7 @@ final class Climbing {
         }
         if (slipped > 0) slipped--;
         if (player.onGround() && standing >= PushRules.SETTLED) climbed = 0;
+        else if (holds.isEmpty()) climbed = PushRules.climbed(climbed, 0, 0, false, player.onGround());
         if (!anchors.isEmpty() || !holds.isEmpty()) hang(player, type -> local.getPoseData().getHand(type).getPositionVec3());
         pushOff(player);
     }
@@ -153,7 +154,9 @@ final class Climbing {
         if (pull.length() > fastest) pull = pull.scale(fastest / pull.length());
         if (gripping > 0) {
             // Pulling yourself up tires the hands; hanging still, held by the arms, rests them.
-            climbed = PushRules.climbed(climbed, pull.y, gripping, pull.length() < 0.01 && !player.onGround());
+            // "Still" is loose: a hand pressed into the wall or a shaky controller must not count as moving.
+            climbed = PushRules.climbed(climbed, pull.y, gripping, pull.y < 0.012 && pull.length() < 0.06,
+                player.onGround());
             if (PushRules.slips(climbed)) {
                 for (HandType type : HandType.values()) {
                     if (holds.containsKey(type)) {

@@ -1109,14 +1109,16 @@ public class PlacingTests {
         helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0.05) < dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0.3) / 2, "no taper");
         // Climbing: two blocks up and the hands slip; hanging still on both arms wins it back.
         double tired = 0;
-        for (int tick = 0; tick < 100; tick++) tired = dev.lumaria.handson.PushRules.climbed(tired, 0.05, 2, false);
+        for (int tick = 0; tick < 100; tick++) tired = dev.lumaria.handson.PushRules.climbed(tired, 0.05, 2, false, false);
         helper.assertTrue(dev.lumaria.handson.PushRules.slips(tired), "climbed forever");
         helper.assertTrue(!dev.lumaria.handson.PushRules.slips(1.9), "slipped too early");
         double rested = tired;
-        for (int tick = 0; tick < 200; tick++) rested = dev.lumaria.handson.PushRules.climbed(rested, 0, 2, true);
+        for (int tick = 0; tick < 200; tick++) rested = dev.lumaria.handson.PushRules.climbed(rested, 0, 2, true, false);
         helper.assertTrue(rested == 0, "hanging still does not rest the hands: " + rested);
-        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, 0, 1, false) == 1.0, "rested while moving");
-        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, -0.3, 1, false) == 1.0, "going down tired the hands");
+        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, 0, 1, false, false) == 1.0, "rested while moving");
+        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, -0.3, 1, false, false) == 1.0, "going down tired the hands");
+        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, 0, 2, false, true) < 1.0, "feet on the ground do not rest the hands");
+        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, 0, 0, false, false) < 1.0, "letting go does not rest the hands");
         helper.assertTrue(dev.lumaria.handson.PushRules.refills(20, false, false, false, false), "standing does not refill");
         helper.assertTrue(!dev.lumaria.handson.PushRules.refills(0, false, false, false, false) && !dev.lumaria.handson.PushRules.refills(3, false, false, false, false), "refilled in mid-air or by brushing a step");
         helper.succeed();

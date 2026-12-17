@@ -13,11 +13,15 @@ public final class PushRules {
     /** How far up the hands can pull you on holds before they slip, until you rest. */
     public static final double CLIMB = 2.0;
     /** Rest regained per tick, per hand holding on, while hanging still. */
-    public static final double REST = 0.02;
+    public static final double REST = 0.03;
+    /** Rest regained per tick with your feet on something, held on or not. */
+    public static final double FEET = 0.08;
+    /** Rest regained per tick with the hands free in the air. */
+    public static final double FREE = 0.01;
     /** Over the last of the budget the push eases off instead of stopping short. */
     private static final double TAPER = 0.3;
     /** Ticks of standing on something before it counts as standing: brushing steps does not refill. */
-    public static final int SETTLED = 8;
+    public static final int SETTLED = 4;
     /** Pressing less than this deep is just touching. */
     public static final double DEADZONE = 0.02;
     /** A surface this flat on top counts as something to push down on. */
@@ -39,10 +43,12 @@ public final class PushRules {
         return Math.min(depth - DEADZONE, budget) * Math.min(1, budget / TAPER);
     }
 
-    /** The climbing stamina after this tick: spent going up, regained hanging still from any holds. */
-    public static double climbed(double before, double rose, int hands, boolean still) {
+    /** The climbing stamina after this tick: spent going up, regained on your feet, hanging still, or letting go. */
+    public static double climbed(double before, double rose, int hands, boolean still, boolean onFeet) {
         double now = before + Math.max(0, rose);
-        if (still) now -= REST * hands;
+        if (onFeet) now -= FEET;
+        else if (hands == 0) now -= FREE;
+        else if (still) now -= REST * hands;
         return Math.max(0, now);
     }
 
