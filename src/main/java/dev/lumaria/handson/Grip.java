@@ -164,6 +164,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         }
         ItemStack record = box.getTheItem().copy();
         box.setTheItem(ItemStack.EMPTY);
+        Eject.stopAgain(player.level(), pos);
         HandsOn.place(player, record, Hands.position(player, hand),
             placed -> placed.hold(player, hand, HeldGrip.byTheRim()));
     }

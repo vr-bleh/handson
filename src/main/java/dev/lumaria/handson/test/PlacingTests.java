@@ -842,4 +842,140 @@ public class PlacingTests {
         helper.assertTrue(!dev.lumaria.handson.Eject.isHit(10.02, 10.08, 10.3, top), "lifting popped it");
         helper.succeed();
     }
+
+    /**
+     * Random grabs, passes, releases and jukebox moves with both hands. Whatever happens, once a hand has let go
+     * it holds nothing, and nothing is ever held by two hands.
+     */
+    private static void fuzz(GameTestHelper helper, long seed) {
+        ServerPlayer player = player(helper, false);
+        helper.setBlock(BOX, Blocks.JUKEBOX);
+        java.util.Random random = new java.util.Random(seed);
+        List<PlacedItem> discs = new java.util.ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            PlacedItem disc = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(1.8 + i * 0.6, 2.2, 2.5));
+            disc.setItem(new ItemStack(Items.MUSIC_DISC_CAT));
+            disc.setTumble(lying(), new Vector3f());
+            discs.add(disc);
+        }
+        String[] log = {""};
+        for (int step = 0; step < 70; step++) {
+            int at = 3 + step * 2;
+            helper.runAtTickTime(at, () -> {
+                InteractionHand hand = random.nextBoolean() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+                boolean off = hand == InteractionHand.OFF_HAND;
+                PlacedItem disc = discs.get(random.nextInt(discs.size()));
+                Vec3 handAt = Hands.position(player, hand);
+                String what;
+                switch (random.nextInt(8)) {
+                    case 0, 1 -> {
+                        what = "grab near";
+                        disc.setPos(handAt.x, handAt.y, handAt.z);
+                        new Grip(off, disc.getId(), new Vector3f(), new Vector3f(),
+                            random.nextBoolean() ? Optional.of(new Vec3(0.05, 0, -0.08)) : Optional.empty(),
+                            new Quaternionf()).apply(player);
+                    }
+                    case 2 -> {
+                        what = "grab far";
+                        new Grip(off, disc.getId()).apply(player);
+                    }
+                    case 3, 4 -> {
+                        what = "let go";
+                        boolean seen = random.nextBoolean();
+                        Vec3 spot = handAt.add(0.1, 0, 0);
+                        new Grip(off, Grip.LET_GO, new Vector3f(random.nextFloat() * 0.3f, 0.05f, 0),
+                            new Vector3f(), seen ? Optional.of(spot) : Optional.empty(), new Quaternionf()).apply(player);
+                        helper.assertTrue(PhysicsEntity.inHand(player, hand) == null, "[" + log[0] + " -> let go] still held");
+                    }
+                    case 5 -> {
+                        what = "take out";
+                        if (player.getItemInHand(hand).isEmpty()) {
+                            player.setItemInHand(hand, new ItemStack(Items.MUSIC_DISC_CAT));
+                        }
+                        new Grip(off, Grip.TAKE_OUT).apply(player);
+                    }
+                    case 6 -> {
+                        what = "put away";
+                        new Grip(off, Grip.PUT_AWAY).apply(player);
+                    }
+                    default -> {
+                        what = "move over the jukebox";
+                        Vec3 over = helper.absoluteVec(new Vec3(2.5, 3.1, 2.5));
+                        disc.setPos(over.x, over.y, over.z);
+                    }
+                }
+                log[0] = (log[0].length() > 400 ? "" : log[0] + " > ") + (off ? "L " : "R ") + what;
+                PlacedItem[] held = {null, null};
+                for (PlacedItem other : discs) {
+                    helper.assertTrue(!(other.isHeldBy(player, InteractionHand.MAIN_HAND)
+                        && other.isHeldBy(player, InteractionHand.OFF_HAND)), "[" + log[0] + "] held by two hands");
+                }
+            });
+        }
+        helper.runAtTickTime(160, helper::succeed);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void fuzzOne(GameTestHelper helper) {
+        fuzz(helper, 1);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void fuzzTwo(GameTestHelper helper) {
+        fuzz(helper, 2);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void fuzzThree(GameTestHelper helper) {
+        fuzz(helper, 3);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void fuzzFour(GameTestHelper helper) {
+        fuzz(helper, 4);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void aTapRightAfterPushingInDoesNotPopIt(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem placed = heldOverJukebox(helper, player);
+        for (int i = 0; i < 10; i++) {
+            helper.runAtTickTime(5 + i * 2, () -> {
+                if (!placed.isRemoved()) player.teleportTo(player.getX(), player.getY() - 0.04, player.getZ());
+            });
+        }
+        helper.runAtTickTime(32, () -> {
+            helper.assertTrue(box(helper).getTheItem().is(Items.MUSIC_DISC_CAT), "not in");
+            // The hand is still coming down: the hit lands a tick or two after it went in.
+            dev.lumaria.handson.Eject.pop(helper.getLevel(), helper.absolutePos(BOX), player.getUUID(), 0f);
+            helper.assertTrue(box(helper).getTheItem().is(Items.MUSIC_DISC_CAT), "popped straight back out");
+            helper.assertTrue(box(helper).getSongPlayer().isPlaying(), "stopped");
+        });
+        helper.runAtTickTime(70, () -> {
+            dev.lumaria.handson.Eject.pop(helper.getLevel(), helper.absolutePos(BOX), player.getUUID(), 0f);
+            helper.assertTrue(box(helper).getTheItem().isEmpty() && !box(helper).getSongPlayer().isPlaying(),
+                "a real hit later did not pop it and stop the song");
+            helper.assertTrue(dev.lumaria.handson.Eject.pendingStops(helper.getLevel(), helper.absolutePos(BOX)) > 0, "no second stop waiting");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theStopIsRepeatedAndAlsoWhenTheJukeboxBreaks(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(BOX, Blocks.JUKEBOX);
+        box(helper).setTheItem(new ItemStack(Items.MUSIC_DISC_CAT));
+        helper.runAtTickTime(3, () -> {
+            helper.assertTrue(PlacedItem.popOut(helper.getLevel(), helper.absolutePos(BOX), 0f), "would not pop");
+            helper.assertTrue(dev.lumaria.handson.Eject.pendingStops(helper.getLevel(), helper.absolutePos(BOX)) > 0, "no repeat scheduled");
+        });
+        helper.runAtTickTime(25, () -> {
+            helper.assertTrue(dev.lumaria.handson.Eject.pendingStops(helper.getLevel(), helper.absolutePos(BOX)) == 0, "repeat never fired");
+            helper.destroyBlock(BOX);
+        });
+        helper.runAtTickTime(30, () -> {
+            helper.assertTrue(dev.lumaria.handson.Eject.pendingStops(helper.getLevel(), helper.absolutePos(BOX)) > 0, "no stop on breaking");
+            helper.succeed();
+        });
+    }
 }

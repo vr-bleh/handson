@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.16.1)
+## Now (0.16.2)
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
 - Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
   gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
