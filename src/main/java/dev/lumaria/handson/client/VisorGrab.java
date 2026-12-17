@@ -272,6 +272,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                     Entity item = target(player, hand);
                     if (item != null) {
                         send(closing(offhand, hand, item));
+                    } else if (frameGrip(player, hand, offhand) instanceof Grip fromFrame) {
+                        // An item in a frame: take it out as an object.
+                        send(fromFrame);
                     } else {
                         Vec3 box = recordAt(player, hand);
                         if (box == null) {
@@ -307,6 +310,28 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             if (climbing.release(hand)) return;
             letGo(player, hand, mcHand, offhand);
         }
+    }
+
+    /** A grab of what hangs in an item frame the hand is at, or null if there is none. */
+    private static Grip frameGrip(LocalPlayer player, HandType type, boolean offhand) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (local == null || local.getPoseData() == null) return null;
+        Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
+        net.minecraft.world.entity.decoration.ItemFrame best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (var frame : player.level().getEntitiesOfClass(net.minecraft.world.entity.decoration.ItemFrame.class,
+                new AABB(hand, hand).inflate(0.45), f -> HandsOn.canBeObject(f.getItem()))) {
+            double distance = frame.getBoundingBox().getCenter().distanceTo(hand);
+            if (distance < bestDistance) {
+                best = frame;
+                bestDistance = distance;
+            }
+        }
+        if (best == null) return null;
+        VisorFrame.Frame way = visorWay(player, type, best.getItem());
+        if (way == null) return new Grip(offhand, best.getId());
+        return new Grip(offhand, best.getId(), new Vector3f(), new Vector3f(), Optional.of(new Vec3(way.offset())),
+            way.turn(), way.scale(), true);
     }
 
     private static void send(Grip grip) {

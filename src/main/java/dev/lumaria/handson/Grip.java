@@ -124,6 +124,10 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         }
         if (target != LET_GO) {
             Entity entity = player.level().getEntity(target);
+            if (entity instanceof net.minecraft.world.entity.decoration.ItemFrame frame) {
+                Sockets.outOfFrame(player, hand, frame, described(), size, visorGrip);
+                return;
+            }
             if (entity instanceof Grabbable grabbable && grabbable.canGrab(player, hand)
                 && entity.distanceToSqr(player.getEyePosition()) <= 36) {
                 // How Visor draws it in the hand is what it is, from now on.
@@ -152,6 +156,8 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
                 thing.setPos(at.get());
                 facing = new Quaternionf(turn).normalize();
             }
+            // Let go next to an empty item frame: it goes in.
+            if (thing instanceof PlacedItem object && Sockets.intoFrame(player, object)) return;
             fling(player, thing, facing);
             // Their game showed it leaving the hand and carries on from there.
             if (seen(player)) thing.own(player);

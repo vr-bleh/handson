@@ -4,7 +4,10 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.32.2)
+## Now (0.33.0)
+- **Item frames (step C, first socket):** let go of an object next to an empty item frame and it goes in; squeeze with a free
+  hand at a frame and what hangs in it comes out as a held object (the Visor way). Frames take any object. The code is in
+  `Sockets`; the jukebox still has its own slot and will move onto the same idea.
 - **Grab anywhere:** a tool grabbed away from the grip point is held where the hand touched it, drawn as the object. Held the
   Visor way (from the hotbar, pulled in, or at the grip point) Visor draws the real item, so a bow shows its arrow.
 - Blocks in your hand (before you squeeze) are drawn as Visor always draws them, not at the object size.

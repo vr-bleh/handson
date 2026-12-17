@@ -1406,6 +1406,62 @@ public class PlacingTests {
         });
     }
 
+    private static net.minecraft.world.entity.decoration.ItemFrame frameAtHand(GameTestHelper helper, ServerPlayer player) {
+        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
+        BlockPos at = BlockPos.containing(hand);
+        helper.getLevel().setBlockAndUpdate(at.south(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        var frame = new net.minecraft.world.entity.decoration.ItemFrame(helper.getLevel(), at,
+            net.minecraft.core.Direction.NORTH);
+        helper.getLevel().addFreshEntity(frame);
+        return frame;
+    }
+
+    @GameTest(template = "empty")
+    public static void anObjectLetGoAtAFrameGoesIn(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        var frame = frameAtHand(helper, player);
+        PlacedItem placed = spawn(helper);
+        placed.setItem(new ItemStack(Items.IRON_SWORD));
+        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
+        placed.setPos(hand.x, hand.y, hand.z);
+        new Grip(false, placed.getId()).apply(player);
+        helper.assertTrue(placed.isHeldBy(player, InteractionHand.MAIN_HAND), "not held");
+        Vec3 front = frame.position().add(0, 0, -0.1);
+        new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(front), new Quaternionf()).apply(player);
+        helper.assertTrue(frame.getItem().is(Items.IRON_SWORD), "the frame did not take it");
+        helper.assertTrue(placed.isRemoved(), "the object is still there as well");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFreeHandTakesWhatHangsInAFrame(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        var frame = frameAtHand(helper, player);
+        frame.setItem(new ItemStack(Items.IRON_PICKAXE));
+        new Grip(false, frame.getId()).apply(player);
+        PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(held instanceof PlacedItem object && object.getItem().is(Items.IRON_PICKAXE), "nothing taken out");
+        helper.assertTrue(frame.getItem().isEmpty(), "the frame still has it");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFullFrameTakesNothingMore(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        var frame = frameAtHand(helper, player);
+        frame.setItem(new ItemStack(Items.IRON_PICKAXE));
+        PlacedItem placed = spawn(helper);
+        placed.setItem(new ItemStack(Items.IRON_SWORD));
+        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
+        placed.setPos(hand.x, hand.y, hand.z);
+        new Grip(false, placed.getId()).apply(player);
+        new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(frame.position().add(0, 0, -0.1)),
+            new Quaternionf()).apply(player);
+        helper.assertTrue(frame.getItem().is(Items.IRON_PICKAXE), "the frame's item was replaced");
+        helper.assertTrue(!placed.isRemoved(), "the object vanished into a full frame");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void theOtherHandGetsTheRealItemToo(GameTestHelper helper) {
         try {
