@@ -1462,6 +1462,81 @@ public class PlacingTests {
         helper.succeed();
     }
 
+    private static BlockPos shelfNear(GameTestHelper helper) {
+        BlockPos at = helper.absolutePos(new BlockPos(3, 2, 3));
+        helper.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.CHISELED_BOOKSHELF.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, net.minecraft.core.Direction.NORTH));
+        return at;
+    }
+
+    @GameTest(template = "empty")
+    public static void theShelfSlotsAreTheGamesOwn(GameTestHelper helper) {
+        BlockPos at = shelfNear(helper);
+        double[][] cases = {{0.8, 0.75, 2}, {0.5, 0.75, 1}, {0.2, 0.75, 0}, {0.8, 0.25, 5}, {0.5, 0.25, 4}, {0.2, 0.25, 3}};
+        for (double[] c : cases) {
+            // In front of a north-facing shelf, the left of the face as seen is the east side: x counts from the east.
+            Vec3 point = new Vec3(at.getX() + 1 - c[0], at.getY() + c[1], at.getZ() - 0.1);
+            var slot = dev.lumaria.handson.Sockets.shelfSlotAt(helper.getLevel(), point);
+            helper.assertTrue(slot != null && slot.slot() == (int) c[2], "wrong slot " + (slot == null ? "none" : slot.slot())
+                + " for " + c[0] + "," + c[1]);
+        }
+        helper.assertTrue(dev.lumaria.handson.Sockets.shelfSlotAt(helper.getLevel(), new Vec3(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 2)) == null,
+            "a slot found far from the shelf");
+        helper.assertTrue(dev.lumaria.handson.Sockets.shelfSlotAt(helper.getLevel(), new Vec3(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 1.2)) == null,
+            "a slot found behind the shelf");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aBookLetGoInFrontOfAShelfGoesIn(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        BlockPos at = shelfNear(helper);
+        PlacedItem placed = spawn(helper);
+        placed.setItem(new ItemStack(Items.BOOK));
+        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
+        placed.setPos(hand.x, hand.y, hand.z);
+        new Grip(false, placed.getId()).apply(player);
+        Vec3 front = new Vec3(at.getX() + 0.2, at.getY() + 0.75, at.getZ() - 0.1);
+        player.moveTo(front.x, front.y - player.getEyeHeight() + 0.3, front.z - 0.7, 0f, 0f);
+        new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(front), new Quaternionf()).apply(player);
+        var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
+        helper.assertTrue(shelf.getItem(2).is(Items.BOOK), "the shelf did not take the book in slot 2");
+        helper.assertTrue(placed.isRemoved(), "the object is still there");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aNonBookIsNotTakenByAShelf(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        BlockPos at = shelfNear(helper);
+        PlacedItem placed = spawn(helper);
+        placed.setItem(new ItemStack(Items.IRON_SWORD));
+        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
+        placed.setPos(hand.x, hand.y, hand.z);
+        new Grip(false, placed.getId()).apply(player);
+        Vec3 front = new Vec3(at.getX() + 0.2, at.getY() + 0.75, at.getZ() - 0.1);
+        new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(front), new Quaternionf()).apply(player);
+        var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
+        helper.assertTrue(shelf.isEmpty() && !placed.isRemoved(), "a sword went into a bookshelf");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFreeHandTakesABookFromAShelf(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        BlockPos at = shelfNear(helper);
+        var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
+        shelf.setItem(2, new ItemStack(Items.BOOK));
+        // Stand so the hand (a little ahead of the eyes, and lower) is right in front of that slot.
+        Vec3 want = new Vec3(at.getX() + 0.2, at.getY() + 0.75, at.getZ() - 0.1);
+        player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.6, 0f, 0f);
+        new Grip(false, Grip.FROM_SHELF).apply(player);
+        PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(held instanceof PlacedItem object && object.getItem().is(Items.BOOK), "no book taken");
+        helper.assertTrue(shelf.getItem(2).isEmpty(), "the shelf still has it");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void theOtherHandGetsTheRealItemToo(GameTestHelper helper) {
         try {

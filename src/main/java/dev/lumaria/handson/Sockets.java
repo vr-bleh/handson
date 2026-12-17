@@ -2,6 +2,15 @@ package dev.lumaria.handson;
 
 import dev.lumaria.handson.api.HeldGrip;
 import dev.lumaria.handson.api.ObjectShape;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
@@ -43,6 +52,80 @@ public final class Sockets {
         best.setItem(stack.copy());
         best.playSound(SoundEvents.ITEM_FRAME_ADD_ITEM, 1f, 1f);
         object.discard();
+        return true;
+    }
+
+    /** A slot of a chiseled bookshelf: which shelf and which of its six places. */
+    public record ShelfSlot(BlockPos pos, int slot) {}
+
+    /**
+     * The slot of a chiseled bookshelf that a point is just in front of, if any. The slots are the same as the game's: two
+     * rows of three on the front, each a section of the width. Works the same on both sides.
+     */
+    public static ShelfSlot shelfSlotAt(Level level, Vec3 at) {
+        BlockPos base = BlockPos.containing(at);
+        ShelfSlot best = null;
+        double bestAhead = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(base.offset(-1, -1, -1), base.offset(1, 1, 1))) {
+            BlockState state = level.getBlockState(pos);
+            if (!state.is(Blocks.CHISELED_BOOKSHELF)) continue;
+            var facing = state.getValue(HorizontalDirectionalBlock.FACING);
+            double px = at.x - pos.getX(), py = at.y - pos.getY(), pz = at.z - pos.getZ();
+            double ahead = (px - 0.5) * facing.getStepX() + (pz - 0.5) * facing.getStepZ() - 0.5;
+            if (ahead < -0.12 || ahead > 0.3) continue;
+            double x = switch (facing) {
+                case NORTH -> 1 - px;
+                case SOUTH -> px;
+                case WEST -> pz;
+                case EAST -> 1 - pz;
+                default -> -1;
+            };
+            if (x < 0 || x > 1 || py < 0 || py > 1) continue;
+            int slot = (py >= 0.5 ? 0 : 3) + (x < 0.375 ? 0 : x < 0.6875 ? 1 : 2);
+            if (Math.abs(ahead) < bestAhead) {
+                bestAhead = Math.abs(ahead);
+                best = new ShelfSlot(pos.immutable(), slot);
+            }
+        }
+        return best;
+    }
+
+    /** Let go of a book in front of a free slot of a chiseled bookshelf and it goes in. True if it did. */
+    public static boolean intoShelf(ServerPlayer player, PlacedItem object) {
+        ItemStack stack = object.getItem();
+        if (stack.isEmpty() || stack.getCount() != 1 || object.isRemoved() || !stack.is(ItemTags.BOOKSHELF_BOOKS)) return false;
+        ShelfSlot where = shelfSlotAt(object.level(), object.position());
+        if (where == null || !(object.level().getBlockEntity(where.pos()) instanceof ChiseledBookShelfBlockEntity shelf)
+            || !shelf.getItem(where.slot()).isEmpty()) {
+            return false;
+        }
+        shelf.setItem(where.slot(), stack.copy());
+        object.level().playSound(null, where.pos(), stack.is(Items.ENCHANTED_BOOK)
+            ? SoundEvents.CHISELED_BOOKSHELF_INSERT_ENCHANTED : SoundEvents.CHISELED_BOOKSHELF_INSERT,
+            net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f);
+        object.discard();
+        return true;
+    }
+
+    /** A free hand at a book in a chiseled bookshelf takes it out as an object. True if it did. */
+    public static boolean outOfShelf(ServerPlayer player, InteractionHand hand, HeldGrip grip, float size, boolean visorGrip) {
+        if (!player.getItemInHand(hand).isEmpty() || dev.lumaria.handson.api.PhysicsEntity.inHand(player, hand) != null) return false;
+        Vec3 at = Hands.position(player, hand);
+        ShelfSlot where = shelfSlotAt(player.level(), at);
+        if (where == null || !(player.level().getBlockEntity(where.pos()) instanceof ChiseledBookShelfBlockEntity shelf)) return false;
+        ItemStack inside = shelf.getItem(where.slot());
+        if (inside.isEmpty() || !HandsOn.canBeObject(inside)) return false;
+        ItemStack taken = shelf.removeItem(where.slot(), 1);
+        if (taken.isEmpty()) return false;
+        player.level().playSound(null, where.pos(), taken.is(Items.ENCHANTED_BOOK)
+            ? SoundEvents.CHISELED_BOOKSHELF_PICKUP_ENCHANTED : SoundEvents.CHISELED_BOOKSHELF_PICKUP,
+            net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f);
+        HeldGrip held = grip != null ? grip : HeldGrip.byTheRim(ObjectShape.of(taken));
+        HandsOn.place(player, taken, at, placed -> {
+            if (size > 0) placed.setVisorSize(size);
+            placed.setAtVisorGrip(visorGrip);
+            placed.hold(player, hand, held);
+        });
         return true;
     }
 

@@ -4,7 +4,10 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.33.0)
+## Now (0.34.0)
+- **Chiseled bookshelf (step C):** books (the game's `bookshelf_books` tag) are objects now. Let go of a book in front of a free slot
+  and it goes in that slot; squeeze with a free hand at a book in a slot and it comes out as a held object. The six slots
+  are the game's own (two rows of three on the front), worked out from where the hand is.
 - **Item frames (step C, first socket):** let go of an object next to an empty item frame and it goes in; squeeze with a free
   hand at a frame and what hangs in it comes out as a held object (the Visor way). Frames take any object. The code is in
   `Sockets`; the jukebox still has its own slot and will move onto the same idea.

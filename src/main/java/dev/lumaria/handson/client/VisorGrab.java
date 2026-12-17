@@ -275,6 +275,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                     } else if (frameGrip(player, hand, offhand) instanceof Grip fromFrame) {
                         // An item in a frame: take it out as an object.
                         send(fromFrame);
+                    } else if (shelfGrip(player, hand, offhand) instanceof Grip fromShelf) {
+                        // A book in a chiseled bookshelf, the same.
+                        send(fromShelf);
                     } else {
                         Vec3 box = recordAt(player, hand);
                         if (box == null) {
@@ -331,6 +334,24 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         VisorFrame.Frame way = visorWay(player, type, best.getItem());
         if (way == null) return new Grip(offhand, best.getId());
         return new Grip(offhand, best.getId(), new Vector3f(), new Vector3f(), Optional.of(new Vec3(way.offset())),
+            way.turn(), way.scale(), true);
+    }
+
+    /** A grab of the book in the shelf slot the hand is at, or null if there is none. */
+    private static Grip shelfGrip(LocalPlayer player, HandType type, boolean offhand) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (local == null || local.getPoseData() == null) return null;
+        Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
+        var where = dev.lumaria.handson.Sockets.shelfSlotAt(player.level(), hand);
+        if (where == null || !(player.level().getBlockEntity(where.pos())
+                instanceof net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity shelf)) {
+            return null;
+        }
+        ItemStack book = shelf.getItem(where.slot());
+        if (book.isEmpty() || !HandsOn.canBeObject(book)) return null;
+        VisorFrame.Frame way = visorWay(player, type, book);
+        if (way == null) return new Grip(offhand, Grip.FROM_SHELF);
+        return new Grip(offhand, Grip.FROM_SHELF, new Vector3f(), new Vector3f(), Optional.of(new Vec3(way.offset())),
             way.turn(), way.scale(), true);
     }
 
