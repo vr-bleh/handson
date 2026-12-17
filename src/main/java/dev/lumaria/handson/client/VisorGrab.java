@@ -275,6 +275,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                     } else if (frameGrip(player, hand, offhand) instanceof Grip fromFrame) {
                         // An item in a frame: take it out as an object.
                         send(fromFrame);
+                    } else if (topGrip(player, hand, offhand) instanceof Grip fromTop) {
+                        // A lectern's book or what is in a decorated pot.
+                        send(fromTop);
                     } else if (shelfGrip(player, hand, offhand) instanceof Grip fromShelf) {
                         // A book in a chiseled bookshelf, the same.
                         send(fromShelf);
@@ -334,6 +337,26 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         VisorFrame.Frame way = visorWay(player, type, best.getItem());
         if (way == null) return new Grip(offhand, best.getId());
         return new Grip(offhand, best.getId(), new Vector3f(), new Vector3f(), Optional.of(new Vec3(way.offset())),
+            way.turn(), way.scale(), true);
+    }
+
+    /** A grab of what is in the lectern or decorated pot the hand is over, or null if there is nothing. */
+    private static Grip topGrip(LocalPlayer player, HandType type, boolean offhand) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (local == null || local.getPoseData() == null) return null;
+        Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
+        BlockPos pos = dev.lumaria.handson.Sockets.topSocketAt(player.level(), hand);
+        if (pos == null) return null;
+        ItemStack inside = ItemStack.EMPTY;
+        if (player.level().getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.LecternBlockEntity lectern) {
+            inside = lectern.getBook();
+        } else if (player.level().getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.DecoratedPotBlockEntity pot) {
+            inside = pot.getTheItem();
+        }
+        if (inside.isEmpty() || !HandsOn.canBeObject(inside)) return null;
+        VisorFrame.Frame way = visorWay(player, type, inside);
+        if (way == null) return new Grip(offhand, Grip.FROM_TOP);
+        return new Grip(offhand, Grip.FROM_TOP, new Vector3f(), new Vector3f(), Optional.of(new Vec3(way.offset())),
             way.turn(), way.scale(), true);
     }
 

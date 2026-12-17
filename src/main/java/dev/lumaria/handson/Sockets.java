@@ -9,7 +9,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity;
+import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
+import net.minecraft.world.level.block.entity.LecternBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -120,6 +123,88 @@ public final class Sockets {
         player.level().playSound(null, where.pos(), taken.is(Items.ENCHANTED_BOOK)
             ? SoundEvents.CHISELED_BOOKSHELF_PICKUP_ENCHANTED : SoundEvents.CHISELED_BOOKSHELF_PICKUP,
             net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f);
+        HeldGrip held = grip != null ? grip : HeldGrip.byTheRim(ObjectShape.of(taken));
+        HandsOn.place(player, taken, at, placed -> {
+            if (size > 0) placed.setVisorSize(size);
+            placed.setAtVisorGrip(visorGrip);
+            placed.hold(player, hand, held);
+        });
+        return true;
+    }
+
+    /**
+     * A lectern or a decorated pot that a point is just above (their tops are open to the hand), or null. A lectern
+     * takes a book on its top; a pot takes anything, one at a time.
+     */
+    public static BlockPos topSocketAt(Level level, Vec3 at) {
+        BlockPos base = BlockPos.containing(at);
+        for (BlockPos pos : new BlockPos[] {base, base.below()}) {
+            BlockState state = level.getBlockState(pos);
+            if (!state.is(Blocks.LECTERN) && !state.is(Blocks.DECORATED_POT)) continue;
+            double above = at.y - (pos.getY() + 1);
+            if (above < -0.15 || above > 0.35) continue;
+            if (Math.abs(at.x - pos.getX() - 0.5) > 0.45 || Math.abs(at.z - pos.getZ() - 0.5) > 0.45) continue;
+            return pos.immutable();
+        }
+        return null;
+    }
+
+    /** Let go of something above a lectern (a book) or a decorated pot and it goes in. True if it did. */
+    public static boolean intoTop(ServerPlayer player, PlacedItem object) {
+        ItemStack stack = object.getItem();
+        if (stack.isEmpty() || stack.getCount() != 1 || object.isRemoved()) return false;
+        Level level = object.level();
+        BlockPos pos = topSocketAt(level, object.position());
+        if (pos == null) return false;
+        BlockState state = level.getBlockState(pos);
+        if (state.is(Blocks.LECTERN)) {
+            if (!stack.is(ItemTags.LECTERN_BOOKS) || !LecternBlock.tryPlaceBook(player, level, pos, state, stack.copy())) return false;
+        } else if (level.getBlockEntity(pos) instanceof DecoratedPotBlockEntity pot) {
+            ItemStack inside = pot.getTheItem();
+            boolean room = inside.isEmpty() || ItemStack.isSameItemSameComponents(inside, stack)
+                && inside.getCount() < inside.getMaxStackSize();
+            if (!room) {
+                level.playSound(null, pos, SoundEvents.DECORATED_POT_INSERT_FAIL, net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f);
+                return false;
+            }
+            ItemStack now = stack.copy();
+            if (!inside.isEmpty()) {
+                now = inside.copy();
+                now.grow(1);
+            }
+            pot.setTheItem(now);
+            pot.wobble(DecoratedPotBlockEntity.WobbleStyle.POSITIVE);
+            level.playSound(null, pos, SoundEvents.DECORATED_POT_INSERT, net.minecraft.sounds.SoundSource.BLOCKS, 1f,
+                0.7f + 0.5f * now.getCount() / now.getMaxStackSize());
+        } else {
+            return false;
+        }
+        object.discard();
+        return true;
+    }
+
+    /** A free hand over a lectern's book or into a decorated pot takes one out as an object. True if it did. */
+    public static boolean outOfTop(ServerPlayer player, InteractionHand hand, HeldGrip grip, float size, boolean visorGrip) {
+        if (!player.getItemInHand(hand).isEmpty() || dev.lumaria.handson.api.PhysicsEntity.inHand(player, hand) != null) return false;
+        Vec3 at = Hands.position(player, hand);
+        Level level = player.level();
+        BlockPos pos = topSocketAt(level, at);
+        if (pos == null) return false;
+        BlockState state = level.getBlockState(pos);
+        ItemStack taken = ItemStack.EMPTY;
+        if (state.is(Blocks.LECTERN) && level.getBlockEntity(pos) instanceof LecternBlockEntity lectern && lectern.hasBook()) {
+            taken = lectern.getBook().copy();
+            if (!HandsOn.canBeObject(taken)) return false;
+            lectern.setBook(ItemStack.EMPTY);
+            LecternBlock.resetBookState(player, level, pos, state, false);
+            level.playSound(null, pos, SoundEvents.BOOK_PAGE_TURN, net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f);
+        } else if (level.getBlockEntity(pos) instanceof DecoratedPotBlockEntity pot && !pot.getTheItem().isEmpty()) {
+            if (!HandsOn.canBeObject(pot.getTheItem())) return false;
+            taken = pot.splitTheItem(1);
+            pot.wobble(DecoratedPotBlockEntity.WobbleStyle.POSITIVE);
+        }
+        if (taken.isEmpty()) return false;
+        taken.setCount(1);
         HeldGrip held = grip != null ? grip : HeldGrip.byTheRim(ObjectShape.of(taken));
         HandsOn.place(player, taken, at, placed -> {
             if (size > 0) placed.setVisorSize(size);

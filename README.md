@@ -4,7 +4,10 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.34.0)
+## Now (0.35.0)
+- **Lecterns and decorated pots (step C):** let go of a book above a lectern and it goes on it; let go of anything above a decorated
+  pot and it goes in (stacking like the game, one at a time). A free hand over the lectern's book, or into the pot, takes
+  one out as a held object.
 - **Chiseled bookshelf (step C):** books (the game's `bookshelf_books` tag) are objects now. Let go of a book in front of a free slot
   and it goes in that slot; squeeze with a free hand at a book in a slot and it comes out as a held object. The six slots
   are the game's own (two rows of three on the front), worked out from where the hand is.
@@ -137,6 +140,12 @@ game log gets lines like `Hands On profile: hand.collision n=... avg=... us wors
 (your hands against blocks, per frame), `grab.tick` and `climb.tick` (per tick), `blocks.query` (block lookups for
 hands), `server.hand` (the server's check of a player's hand), `physics.tick` (all object physics) and
 `disc.find` / `disc.solve` (inside it). Off by default, and free when off.
+
+## Later ideas
+- Chiseled bookshelf in 3D: reach in, grab the book and actually pull it out, instead of squeezing at a slot.
+- Turn the item in an item frame by pushing it.
+- Move the jukebox onto the same socket code as frames, shelves, lecterns and pots.
+- A Bonelab-style pull with a marked grip point that is easier to grab.
 
 ## Known issues (not fixed yet)
 - **Collision vs. shape:** the hit box (a flat rectangle per object) decides whether an object fits somewhere, but the drawn

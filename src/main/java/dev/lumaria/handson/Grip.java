@@ -43,6 +43,8 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     public static final int PUT_IN_HAND = -6;
     /** A free hand at a book in a chiseled bookshelf takes it out. */
     public static final int FROM_SHELF = -7;
+    /** A free hand over a lectern's book or a decorated pot takes one out. */
+    public static final int FROM_TOP = -8;
 
     public static final Type<Grip> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "grip"));
     public static final StreamCodec<ByteBuf, Grip> CODEC = StreamCodec.of(Grip::write, Grip::read);
@@ -120,6 +122,10 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             if (thing != null) thing.intoHand(player, hand);
             return;
         }
+        if (target == FROM_TOP) {
+            Sockets.outOfTop(player, hand, described(), size, visorGrip);
+            return;
+        }
         if (target == FROM_SHELF) {
             Sockets.outOfShelf(player, hand, described(), size, visorGrip);
             return;
@@ -163,7 +169,8 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
                 facing = new Quaternionf(turn).normalize();
             }
             // Let go next to an empty item frame: it goes in.
-            if (thing instanceof PlacedItem object && (Sockets.intoFrame(player, object) || Sockets.intoShelf(player, object))) return;
+            if (thing instanceof PlacedItem object && (Sockets.intoFrame(player, object) || Sockets.intoShelf(player, object)
+                || Sockets.intoTop(player, object))) return;
             fling(player, thing, facing);
             // Their game showed it leaving the hand and carries on from there.
             if (seen(player)) thing.own(player);

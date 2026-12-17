@@ -1537,6 +1537,73 @@ public class PlacingTests {
         helper.succeed();
     }
 
+    private static void letGoAt(ServerPlayer player, PlacedItem placed, Vec3 where) {
+        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
+        placed.setPos(hand.x, hand.y, hand.z);
+        new Grip(false, placed.getId()).apply(player);
+        new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(where), new Quaternionf()).apply(player);
+    }
+
+    private static void handOver(ServerPlayer player, Vec3 point) {
+        player.moveTo(point.x, point.y + 0.3 - player.getEyeHeight(), point.z - 0.6, 0f, 0f);
+    }
+
+    @GameTest(template = "empty")
+    public static void aLecternTakesABookAndGivesItBack(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        BlockPos at = helper.absolutePos(new BlockPos(3, 2, 3));
+        helper.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.LECTERN.defaultBlockState());
+        PlacedItem book = spawn(helper);
+        book.setItem(new ItemStack(Items.WRITABLE_BOOK));
+        letGoAt(player, book, new Vec3(at.getX() + 0.5, at.getY() + 1.1, at.getZ() + 0.5));
+        helper.assertTrue(helper.getLevel().getBlockState(at).getValue(net.minecraft.world.level.block.LecternBlock.HAS_BOOK),
+            "the lectern did not take the book");
+        helper.assertTrue(book.isRemoved(), "the object is still there");
+        handOver(player, new Vec3(at.getX() + 0.5, at.getY() + 1.1, at.getZ() + 0.5));
+        new Grip(false, Grip.FROM_TOP).apply(player);
+        PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(held instanceof PlacedItem object && object.getItem().is(Items.WRITABLE_BOOK), "no book taken");
+        helper.assertTrue(!helper.getLevel().getBlockState(at).getValue(net.minecraft.world.level.block.LecternBlock.HAS_BOOK),
+            "the lectern still has a book");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aLecternTakesOnlyBooks(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        BlockPos at = helper.absolutePos(new BlockPos(3, 2, 3));
+        helper.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.LECTERN.defaultBlockState());
+        PlacedItem sword = spawn(helper);
+        sword.setItem(new ItemStack(Items.IRON_SWORD));
+        letGoAt(player, sword, new Vec3(at.getX() + 0.5, at.getY() + 1.1, at.getZ() + 0.5));
+        helper.assertTrue(!helper.getLevel().getBlockState(at).getValue(net.minecraft.world.level.block.LecternBlock.HAS_BOOK)
+            && !sword.isRemoved(), "a sword went on a lectern");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aDecoratedPotTakesAndGivesOneAtATime(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        BlockPos at = helper.absolutePos(new BlockPos(3, 2, 3));
+        helper.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.DECORATED_POT.defaultBlockState());
+        Vec3 over = new Vec3(at.getX() + 0.5, at.getY() + 1.1, at.getZ() + 0.5);
+        for (int i = 0; i < 2; i++) {
+            PlacedItem apple = spawn(helper);
+            apple.setItem(new ItemStack(Items.APPLE));
+            letGoAt(player, apple, over);
+            helper.assertTrue(apple.isRemoved(), "the pot did not take apple " + (i + 1));
+            new Grip(false, Grip.LET_GO).apply(player);
+        }
+        var pot = (net.minecraft.world.level.block.entity.DecoratedPotBlockEntity) helper.getLevel().getBlockEntity(at);
+        helper.assertTrue(pot.getTheItem().is(Items.APPLE) && pot.getTheItem().getCount() == 2, "not two apples inside");
+        handOver(player, over);
+        new Grip(false, Grip.FROM_TOP).apply(player);
+        PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(held instanceof PlacedItem object && object.getItem().is(Items.APPLE), "no apple taken");
+        helper.assertTrue(pot.getTheItem().getCount() == 1, "the pot did not keep one");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void theOtherHandGetsTheRealItemToo(GameTestHelper helper) {
         try {
