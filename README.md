@@ -4,7 +4,9 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.32.0)
+## Now (0.32.1)
+- **Boxes and touching:** blocks, tools and other non-discs now collide as rectangles (not ovals), and a hand touching
+  anywhere along an object's surface can take it, not only near its middle.
 - **Held the way Visor holds it:** an object of a tool, bow, food or block is held exactly as Visor holds that item (its
   own pose, from Visor itself, mod items included), at the scale Visor draws it, so it looks and feels the same as the
   item in your hand and sits the same when you put it down. Grabbed close to where Visor has the hand on it, or pulled

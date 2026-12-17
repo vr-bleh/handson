@@ -52,6 +52,8 @@ import org.joml.Vector3f;
 public final class VisorGrab implements VisorAddon, VREventListener {
     private static final double TOUCH = 0.35;
     private static final double REACH = 3.0;
+    /** A hand this close to the surface of a thing is touching it. */
+    private static final double SURFACE_TOUCH = 0.15;
 
     /** Hands whose grip press we claimed, so their release is ours too. */
     private final Set<HandType> claimed = EnumSet.noneOf(HandType.class);
@@ -322,7 +324,10 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     /** Squeezing an item in the hand: it becomes an object held exactly as Visor holds the item. */
     private static Grip takeOut(LocalPlayer player, HandType type, boolean offhand) {
         InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        VisorFrame.Frame way = visorWay(player, type, player.getItemInHand(hand));
+        ItemStack stack = player.getItemInHand(hand);
+        // What is drawn as an object is not to be seen as the item for the moment it takes to arrive.
+        if (!HeldDiscPose.visorShows(stack)) HeldDiscPose.hideFor(type, 10);
+        VisorFrame.Frame way = visorWay(player, type, stack);
         if (way == null) return new Grip(offhand, Grip.TAKE_OUT);
         Profile.note("take out the Visor way: scale " + way.scale() + ", offset " + way.offset());
         return new Grip(offhand, Grip.TAKE_OUT, new Vector3f(), new Vector3f(),
@@ -524,6 +529,11 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                 entity -> entity instanceof Grabbable grabbable && grabbable.canGrab(player, hand))) {
             Vec3 to = item.getBoundingBox().getCenter().subtract(from);
             double distance = to.length();
+            // A long thing is touched anywhere along it, not only near its middle.
+            if (item instanceof PhysicsEntity longThing && !longThing.isHeld()) {
+                double surface = longThing.nearestPoint(from, 1f).distanceTo(from);
+                if (surface <= SURFACE_TOUCH) distance = Math.min(distance, TOUCH);
+            }
             double score;
             if (distance <= TOUCH) {
                 score = distance;

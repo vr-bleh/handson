@@ -71,7 +71,7 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
 
     /** The physics body for it. */
     public DiscBody makeBody() {
-        return new DiscBody(halfWidth, halfHeight, halfThick);
+        return new DiscBody(halfWidth, halfHeight, halfThick, kind != Kind.DISC);
     }
 
     /**

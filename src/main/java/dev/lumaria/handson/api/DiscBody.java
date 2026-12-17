@@ -54,6 +54,8 @@ public final class DiscBody {
 
     /** Half width, half height (across the face) and half thickness. */
     public final double halfWidth, halfHeight, halfThickness;
+    /** Square-cornered instead of oval: for blocks and tools. */
+    public final boolean boxy;
     private final Vector3d[] points;
     private final Vector3d inverseInertia;
     private boolean touching;
@@ -67,6 +69,11 @@ public final class DiscBody {
     public boolean bumped;
 
     public DiscBody(double halfWidth, double halfHeight, double halfThickness) {
+        this(halfWidth, halfHeight, halfThickness, false);
+    }
+
+    public DiscBody(double halfWidth, double halfHeight, double halfThickness, boolean boxy) {
+        this.boxy = boxy;
         this.halfWidth = halfWidth;
         this.halfHeight = halfHeight;
         this.halfThickness = halfThickness;
@@ -86,6 +93,19 @@ public final class DiscBody {
     }
 
     private void ring(List<Vector3d> into, double size, int count, double face) {
+        if (boxy) {
+            // Around the outline of the rectangle, corners included, instead of an oval.
+            int per = count / 4;
+            for (int side = 0; side < 4; side++) {
+                for (int i = 0; i < per; i++) {
+                    double t = -1 + 2.0 * i / per;
+                    double x = side == 0 ? t : side == 1 ? 1 : side == 2 ? -t : -1;
+                    double y = side == 0 ? -1 : side == 1 ? t : side == 2 ? 1 : -t;
+                    into.add(new Vector3d(x * halfWidth * size, y * halfHeight * size, face));
+                }
+            }
+            return;
+        }
         for (int i = 0; i < count; i++) {
             double angle = Math.PI * 2 * i / count;
             into.add(new Vector3d(Math.cos(angle) * halfWidth * size, Math.sin(angle) * halfHeight * size, face));
@@ -311,7 +331,8 @@ public final class DiscBody {
             Vector3d point = world(points[i]);
             Vector3d from = point.sub(other.position, new Vector3d());
             Vector3d there = other.orientation.transformInverse(from, new Vector3d());
-            double across = Math.sqrt(Math.pow(there.x / other.halfWidth, 2) + Math.pow(there.y / other.halfHeight, 2));
+            double across = other.boxy ? Math.max(Math.abs(there.x) / other.halfWidth, Math.abs(there.y) / other.halfHeight)
+                : Math.sqrt(Math.pow(there.x / other.halfWidth, 2) + Math.pow(there.y / other.halfHeight, 2));
             if (across > 1) continue;
             double out = from.dot(face);
             if (out >= reach || out < -reach) continue;
@@ -325,8 +346,10 @@ public final class DiscBody {
             boolean sideways = previous[i].sub(other.position, new Vector3d()).dot(face) < reach * 0.6;
             if (sideways && rim < depth) {
                 depth = rim;
-                normal = other.orientation.transform(new Vector3d(
-                    there.x / (other.halfWidth * other.halfWidth), there.y / (other.halfHeight * other.halfHeight), 0));
+                normal = other.orientation.transform(other.boxy
+                    ? (Math.abs(there.x) / other.halfWidth > Math.abs(there.y) / other.halfHeight
+                        ? new Vector3d(Math.signum(there.x), 0, 0) : new Vector3d(0, Math.signum(there.y), 0))
+                    : new Vector3d(there.x / (other.halfWidth * other.halfWidth), there.y / (other.halfHeight * other.halfHeight), 0));
                 if (normal.lengthSquared() < 1.0e-9) continue;
                 normal.normalize();
             }
@@ -351,10 +374,15 @@ public final class DiscBody {
     /** The point of the plate closest to a point in the world. */
     public Vector3d nearest(Vector3d to) {
         Vector3d local = orientation.transformInverse(to.sub(position, new Vector3d()));
-        double out = Math.sqrt(Math.pow(local.x / halfWidth, 2) + Math.pow(local.y / halfHeight, 2));
-        if (out > 1) {
-            local.x /= out;
-            local.y /= out;
+        if (boxy) {
+            local.x = Math.max(-halfWidth, Math.min(halfWidth, local.x));
+            local.y = Math.max(-halfHeight, Math.min(halfHeight, local.y));
+        } else {
+            double out = Math.sqrt(Math.pow(local.x / halfWidth, 2) + Math.pow(local.y / halfHeight, 2));
+            if (out > 1) {
+                local.x /= out;
+                local.y /= out;
+            }
         }
         local.z = Math.max(-halfThickness, Math.min(halfThickness, local.z));
         return world(local);

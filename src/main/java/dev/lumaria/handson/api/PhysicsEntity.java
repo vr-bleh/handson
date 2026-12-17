@@ -162,7 +162,7 @@ public abstract class PhysicsEntity extends Entity {
 
     /** The point of its surface closest to somewhere. */
     public Vec3 nearestPoint(Vec3 to, float partialTick) {
-        DiscBody shape = new DiscBody(body().halfWidth, body().halfHeight, body().halfThickness);
+        DiscBody shape = new DiscBody(body().halfWidth, body().halfHeight, body().halfThickness, body().boxy);
         shape.position.set(getX(), getY(), getZ());
         shape.orientation.set(level().isClientSide ? getOrientation(partialTick) : getOrientation()).normalize();
         Vector3d point = shape.nearest(new Vector3d(to.x, to.y, to.z));
