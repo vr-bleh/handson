@@ -336,6 +336,15 @@ public abstract class PhysicsEntity extends Entity {
         followHand(player);
     }
 
+    /** Server: keep it exactly where it is in the hand from now on (after it was being steered somewhere else). */
+    protected void regrip(ServerPlayer player) {
+        InteractionHand hand = entityData.get(HELD_OFFHAND) ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        HeldGrip kept = HeldGrip.from(position().subtract(Hands.position(player, hand)).toVector3f(), getOrientation(),
+            Hands.rotation(player, hand));
+        entityData.set(HELD_OFFSET, new Vector3f(kept.offset()));
+        entityData.set(HELD_TURN, new Quaternionf(kept.turn()));
+    }
+
     /** Server: the hand let go. It is loose again, where it is. */
     public void release() {
         Profile.note("release " + getType().toShortString());

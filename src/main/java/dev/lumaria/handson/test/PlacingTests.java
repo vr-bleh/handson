@@ -1522,7 +1522,7 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
-    public static void aFreeHandTakesABookFromAShelf(GameTestHelper helper) {
+    public static void aBookPulledFromAShelfSlidesOutAlongItsSlotThenIsHeld(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
         BlockPos at = shelfNear(helper);
         var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
@@ -1534,7 +1534,45 @@ public class PlacingTests {
         PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
         helper.assertTrue(held instanceof PlacedItem object && object.getItem().is(Items.BOOK), "no book taken");
         helper.assertTrue(shelf.getItem(2).isEmpty(), "the shelf still has it");
-        helper.succeed();
+        helper.assertTrue(held.isGuided(), "not steered along the slot");
+        Vec3 inSlot = dev.lumaria.handson.Sockets.bookCentre(at, 2, net.minecraft.core.Direction.NORTH);
+        helper.assertTrue(held.position().distanceTo(inSlot) < 0.01, "not in the slot to begin with");
+        // Pull the hand back out of the shelf a little: the book follows along the slot, straight.
+        helper.runAfterDelay(2, () -> player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.9, 0f, 0f));
+        helper.runAfterDelay(5, () -> {
+            helper.assertTrue(held.isGuided(), "freed too early");
+            helper.assertTrue(Math.abs(held.getX() - inSlot.x) < 0.01 && Math.abs(held.getY() - inSlot.y) < 0.01,
+                "it left the line of the slot");
+            helper.assertTrue(held.getZ() < inSlot.z - 0.2 && held.getZ() > inSlot.z - 0.4, "it did not follow: " + (held.getZ() - inSlot.z));
+            // Pull it right out: it is held where it is.
+            player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 1.3, 0f, 0f);
+        });
+        helper.runAfterDelay(9, () -> {
+            helper.assertTrue(!held.isGuided() && held.isHeldBy(player, InteractionHand.MAIN_HAND), "not held freely once clear");
+            helper.assertTrue(held.getZ() < at.getZ() - 0.1, "still inside the shelf");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aBookLetGoBeforeItIsOutGoesBackInItsSlot(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        BlockPos at = shelfNear(helper);
+        var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
+        shelf.setItem(0, new ItemStack(Items.BOOK));
+        Vec3 want = new Vec3(at.getX() + 0.8, at.getY() + 0.75, at.getZ() - 0.1);
+        player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.6, 0f, 0f);
+        new Grip(false, Grip.FROM_SHELF).apply(player);
+        PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(held != null && shelf.getItem(0).isEmpty(), "not taken");
+        helper.runAfterDelay(2, () -> player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.75, 0f, 0f));
+        helper.runAfterDelay(4, () -> {
+            new Grip(false, Grip.LET_GO).apply(player);
+            helper.assertTrue(shelf.getItem(0).is(Items.BOOK), "the book did not go back");
+            helper.assertTrue(held.isRemoved(), "the object is still there as well");
+            helper.assertTrue(player.getMainHandItem().isEmpty(), "the hand kept an item");
+            helper.succeed();
+        });
     }
 
     private static void letGoAt(ServerPlayer player, PlacedItem placed, Vec3 where) {

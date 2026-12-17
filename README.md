@@ -4,7 +4,11 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.35.1)
+## Now (0.36.0)
+- **3D bookshelf pull-out:** with the "Better Bookshelves 3D" resource pack (or any pack whose books sit 6/16 deep in the slot) a
+  book is pulled out of its slot: squeeze at the slot, the book stays in the slot's line and slides out as you pull your
+  hand back, and once it is clear (38 cm) it is held where it is. Let go before that and it goes back in its slot. The
+  slot positions and depth are taken from that pack's models.
 - **Lecterns and decorated pots (step C):** let go of a book above a lectern and it goes on it; let go of anything above a decorated
   pot and it goes in (stacking like the game, one at a time). A free hand over the lectern's book, or into the pot, takes
   one out as a held object.
@@ -142,7 +146,6 @@ hands), `server.hand` (the server's check of a player's hand), `physics.tick` (a
 `disc.find` / `disc.solve` (inside it). Off by default, and free when off.
 
 ## Later ideas
-- Chiseled bookshelf in 3D: reach in, grab the book and actually pull it out, instead of squeezing at a slot.
 - Turn the item in an item frame by pushing it.
 - Move the jukebox onto the same socket code as frames, shelves, lecterns and pots.
 - A Bonelab-style pull with a marked grip point that is easier to grab.

@@ -75,7 +75,7 @@ public final class Sockets {
             var facing = state.getValue(HorizontalDirectionalBlock.FACING);
             double px = at.x - pos.getX(), py = at.y - pos.getY(), pz = at.z - pos.getZ();
             double ahead = (px - 0.5) * facing.getStepX() + (pz - 0.5) * facing.getStepZ() - 0.5;
-            if (ahead < -0.12 || ahead > 0.3) continue;
+            if (ahead < -0.4 || ahead > 0.3) continue;
             double x = switch (facing) {
                 case NORTH -> 1 - px;
                 case SOUTH -> px;
@@ -123,13 +123,31 @@ public final class Sockets {
         player.level().playSound(null, where.pos(), taken.is(Items.ENCHANTED_BOOK)
             ? SoundEvents.CHISELED_BOOKSHELF_PICKUP_ENCHANTED : SoundEvents.CHISELED_BOOKSHELF_PICKUP,
             net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f);
-        HeldGrip held = grip != null ? grip : HeldGrip.byTheRim(ObjectShape.of(taken));
+        HeldGrip held = HeldGrip.byTheRim(ObjectShape.of(taken));
+        var facing = player.level().getBlockState(where.pos()).getValue(HorizontalDirectionalBlock.FACING);
+        // The book is still in its slot and slides out along it as the hand pulls; clear of the shelf it is just held.
         HandsOn.place(player, taken, at, placed -> {
             if (size > 0) placed.setVisorSize(size);
-            placed.setAtVisorGrip(visorGrip);
+            placed.setAtVisorGrip(false);
             placed.hold(player, hand, held);
+            placed.beginPull(where.pos(), where.slot(), facing, bookCentre(where.pos(), where.slot(), facing),
+                Hands.tracked(player, hand));
         });
         return true;
+    }
+
+    /** Where the middle of a book in a slot is: in the slot, a little behind the front, as the 3D shelf models have them. */
+    public static Vec3 bookCentre(BlockPos pos, int slot, net.minecraft.core.Direction facing) {
+        // Seen from the front, left to right; the slot's row is the top (0 to 2) or the bottom (3 to 5).
+        double across = new double[] {0.1875, 0.5, 0.8125}[slot % 3];
+        double up = slot < 3 ? 0.72 : 0.25;
+        double in = 0.1875;
+        return switch (facing) {
+            case NORTH -> new Vec3(pos.getX() + 1 - across, pos.getY() + up, pos.getZ() + in);
+            case SOUTH -> new Vec3(pos.getX() + across, pos.getY() + up, pos.getZ() + 1 - in);
+            case WEST -> new Vec3(pos.getX() + in, pos.getY() + up, pos.getZ() + across);
+            default -> new Vec3(pos.getX() + 1 - in, pos.getY() + up, pos.getZ() + 1 - across);
+        };
     }
 
     /**
