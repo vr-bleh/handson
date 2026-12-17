@@ -380,6 +380,14 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     }
 
     @Override
+    public boolean intoHand(ServerPlayer player, InteractionHand hand) {
+        if (isFixture() || isGuided() || !isHeldBy(player, hand)) return false;
+        if (!Hands.give(player, hand, getItem().copy())) return false;
+        discard();
+        return true;
+    }
+
+    @Override
     public void stow(ServerPlayer player) {
         if (player.getInventory().add(getItem().copy())) {
             playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);

@@ -1,5 +1,6 @@
 package dev.lumaria.handson.client;
 
+import net.minecraft.world.item.ItemStack;
 import dev.lumaria.handson.Profile;
 import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
@@ -67,6 +68,10 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     private final Map<HandType, Integer> lastNotch = new EnumMap<>(HandType.class);
     private final Climbing climbing = new Climbing();
 
+    /** Main hand only: how many ticks since a held object was brought into the hand to be used, or absent. */
+    private final Map<HandType, Integer> swapped = new EnumMap<>(HandType.class);
+    private boolean wasUsing;
+
     /** Hands whose grip is down right now, whether or not we claimed the press. */
     private final Set<HandType> gripDown = EnumSet.noneOf(HandType.class);
 
@@ -132,6 +137,45 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     private static boolean stuckGuess(LocalPlayer player, InteractionHand hand) {
         PhysicsEntity held = PhysicsEntity.inHand(player, hand);
         return held != null && held.isGuessedHeld() && held.holderId() == -1;
+    }
+
+    /**
+     * Using what you hold. Pull the trigger with an object in your hand and it becomes the real item there, so the game
+     * does the rest (swing, eat, place, mine); when you are done and still holding on, it becomes an object again. Let
+     * go meanwhile and it is thrown like any other. Main hand only for now.
+     */
+    private void useHeld(LocalPlayer player) {
+        var game = Minecraft.getInstance();
+        boolean using = game.options.keyUse.isDown() || game.options.keyAttack.isDown() || player.isUsingItem()
+            || game.gameMode != null && game.gameMode.isDestroying();
+        boolean pulled = using && !wasUsing;
+        wasUsing = using;
+        HandType type = HandType.MAIN;
+        InteractionHand hand = InteractionHand.MAIN_HAND;
+        Integer age = swapped.get(type);
+        if (age == null) {
+            PhysicsEntity held = PhysicsEntity.inHand(player, hand);
+            if (pulled && held != null && !held.isGuided() && !held.isFixture() && gripDown.contains(type)
+                    && game.screen == null) {
+                send(new Grip(false, Grip.PUT_IN_HAND));
+                swapped.put(type, 0);
+            }
+            return;
+        }
+        ItemStack item = player.getItemInHand(hand);
+        if (!gripDown.contains(type) || age > 60 && item.isEmpty()) {
+            // Let go (the release dropped it) or it never came: nothing more to do.
+            swapped.remove(type);
+        } else if (item.isEmpty()) {
+            // Used up (eaten, placed), or still on its way: wait.
+            swapped.put(type, age + 1);
+            if (age > 3 && PhysicsEntity.inHand(player, hand) == null) swapped.remove(type);
+        } else if (!using && age > 8 && item.is(HandsOn.PLACEABLE)) {
+            send(new Grip(false, Grip.TAKE_OUT));
+            swapped.remove(type);
+        } else {
+            swapped.put(type, age + 1);
+        }
     }
 
     private static void buzz(HandType hand, int micros) {
@@ -517,6 +561,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         }
         catchArriving(player);
         askAgain(player);
+        useHeld(player);
         unstick(player);
         feel(player);
         for (HandType type : HandType.values()) {

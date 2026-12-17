@@ -457,6 +457,14 @@ public abstract class PhysicsEntity extends Entity {
         return false;
     }
 
+    /**
+     * Server: become the real item in that hand, so the player can use it (swing, eat, place). False if it cannot,
+     * and then nothing has changed. Nothing is lost either way: it only goes once the item is in the hand.
+     */
+    public boolean intoHand(ServerPlayer player, InteractionHand hand) {
+        return false;
+    }
+
     /** Server: put it away, in that player's inventory. */
     public abstract void stow(ServerPlayer player);
 

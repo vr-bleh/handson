@@ -1286,4 +1286,30 @@ public class PlacingTests {
         helper.assertTrue(dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.FISHING_ROD)) == dev.lumaria.handson.api.ObjectShape.TOOL, "a rod");
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void aHeldObjectBecomesTheRealItemToBeUsedAndBack(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        sword.setDamageValue(37);
+        sword.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Old Faithful"));
+        player.setItemInHand(InteractionHand.MAIN_HAND, sword.copy());
+        new Grip(false, Grip.TAKE_OUT).apply(player);
+        helper.assertTrue(player.getMainHandItem().isEmpty() && PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND) != null, "not held");
+        // The trigger: it comes into the hand, with everything it had, and the object is gone.
+        new Grip(false, Grip.PUT_IN_HAND).apply(player);
+        helper.assertTrue(ItemStack.matches(player.getMainHandItem(), sword), "the item changed on the way: " + player.getMainHandItem());
+        helper.assertTrue(PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND) == null, "the object is still there");
+        helper.assertTrue(helper.getLevel().getEntitiesOfClass(PlacedItem.class, player.getBoundingBox().inflate(6)).isEmpty(), "a copy was left behind");
+        // Done with it: back to an object, unchanged.
+        new Grip(false, Grip.TAKE_OUT).apply(player);
+        PhysicsEntity again = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(again instanceof PlacedItem placed && ItemStack.matches(placed.getItem(), sword), "it did not come back whole");
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "the hand kept a copy");
+        // With nothing held there is nothing to bring.
+        new Grip(false, Grip.LET_GO).apply(player);
+        new Grip(false, Grip.PUT_IN_HAND).apply(player);
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "an item came from nowhere");
+        helper.succeed();
+    }
 }
