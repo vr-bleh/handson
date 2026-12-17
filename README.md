@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.38.1)
+## Now (0.38.2)
 - **Book looks are data:** a book object is drawn from an ordinary block model (`assets/handson/models/book/*.json`, made in
   Blockbench; the pages are set in from the open side) and `assets/handson/books.json`, which gives each kind of book a model and a
   cell of the picture (`textures/block/book/books.png`, 16 by 12 pixel cells), a colour for each enchantment, and

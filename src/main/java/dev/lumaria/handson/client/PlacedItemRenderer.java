@@ -59,6 +59,22 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
         super.render(entity, yaw, partialTick, pose, buffers, light);
     }
 
+    private static void emit(com.mojang.blaze3d.vertex.VertexConsumer buffer, PoseStack.Pose last, int[] vertices, Direction look,
+                             net.minecraft.client.renderer.texture.TextureAtlasSprite sprite, int[] cell, int red, int green,
+                             int blue, int light) {
+        float du = (sprite.getU1() - sprite.getU0()) * cell[0] / sprite.contents().width();
+        float dv = (sprite.getV1() - sprite.getV0()) * cell[1] / sprite.contents().height();
+        for (int i = 0; i < 4; i++) {
+            int at = i * 8;
+            buffer.addVertex(last, Float.intBitsToFloat(vertices[at]), Float.intBitsToFloat(vertices[at + 1]),
+                    Float.intBitsToFloat(vertices[at + 2]))
+                .setColor(red, green, blue, 255)
+                .setUv(Float.intBitsToFloat(vertices[at + 4]) + du, Float.intBitsToFloat(vertices[at + 5]) + dv)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                .setNormal(last, look.getStepX(), look.getStepY(), look.getStepZ());
+        }
+    }
+
     /** How bright each side of a model is drawn, the same as the game shades a block. */
     private static float shade(Direction side) {
         return switch (side) {
@@ -113,14 +129,11 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
                 int red = (int) ((tinted ? r : 255) * brightness), green = (int) ((tinted ? g : 255) * brightness),
                     blue = (int) ((tinted ? b : 255) * brightness);
                 int[] vertices = quad.getVertices();
-                for (int i = 0; i < 4; i++) {
-                    int at = i * 8;
-                    buffer.addVertex(last, Float.intBitsToFloat(vertices[at]), Float.intBitsToFloat(vertices[at + 1]),
-                            Float.intBitsToFloat(vertices[at + 2]))
-                        .setColor(red, green, blue, 255)
-                        .setUv(Float.intBitsToFloat(vertices[at + 4]) + du, Float.intBitsToFloat(vertices[at + 5]) + dv)
-                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
-                        .setNormal(last, look.getStepX(), look.getStepY(), look.getStepZ());
+                emit(buffer, last, vertices, look, sprite, cell, red, green, blue, light);
+                // The parts of a tinted face that must keep their own colour (the gold) are drawn again, untinted, from the overlay.
+                if (tinted && style.hasOverlay()) {
+                    int white = (int) (255 * brightness);
+                    emit(buffer, last, vertices, look, sprite, styles.overlayShift(style), white, white, white, light);
                 }
             }
         }

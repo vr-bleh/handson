@@ -27,7 +27,11 @@ public final class BookStyles implements ResourceManagerReloadListener {
     private static final ResourceLocation DEFAULT_MODEL = ResourceLocation.fromNamespaceAndPath("handson", "book/book");
 
     /** One look: the model, which cell of the picture its pixels are moved to, and a colour that multiplies the tinted faces. */
-    public record Style(ResourceLocation model, int column, int row, int tint) {}
+    public record Style(ResourceLocation model, int column, int row, int tint, int overlayColumn, int overlayRow) {
+        public boolean hasOverlay() {
+            return overlayColumn >= 0;
+        }
+    }
 
     private static volatile BookStyles current = new BookStyles();
 
@@ -36,7 +40,7 @@ public final class BookStyles implements ResourceManagerReloadListener {
     private ResourceLocation defaultModel = DEFAULT_MODEL;
     private final Map<String, Style> styles = new HashMap<>();
     private final Map<String, Integer> enchantments = new HashMap<>();
-    private Style fallback = new Style(DEFAULT_MODEL, 1, 1, 0xFFFFFF);
+    private Style fallback = new Style(DEFAULT_MODEL, 1, 1, 0xFFFFFF, -1, 0);
 
     public static BookStyles get() {
         return current;
@@ -73,13 +77,15 @@ public final class BookStyles implements ResourceManagerReloadListener {
             offsetZ = offset.get(2).getAsFloat();
         }
         if (json.has("default_model")) defaultModel = ResourceLocation.parse(json.get("default_model").getAsString());
-        fallback = new Style(defaultModel, fallback.column(), fallback.row(), fallback.tint());
+        fallback = new Style(defaultModel, fallback.column(), fallback.row(), fallback.tint(), -1, 0);
         if (json.has("styles")) {
             for (var entry : json.getAsJsonObject("styles").entrySet()) {
                 JsonObject style = entry.getValue().getAsJsonObject();
                 var cell = style.getAsJsonArray("cell");
+                var overlay = style.has("overlay") ? style.getAsJsonArray("overlay") : null;
                 Style made = new Style(style.has("model") ? ResourceLocation.parse(style.get("model").getAsString()) : defaultModel,
-                    cell.get(0).getAsInt(), cell.get(1).getAsInt(), style.has("tint") ? colour(style.get("tint")) : 0xFFFFFF);
+                    cell.get(0).getAsInt(), cell.get(1).getAsInt(), style.has("tint") ? colour(style.get("tint")) : 0xFFFFFF,
+                    overlay == null ? -1 : overlay.get(0).getAsInt(), overlay == null ? 0 : overlay.get(1).getAsInt());
                 if (entry.getKey().equals("default")) fallback = made;
                 else styles.put(entry.getKey(), made);
             }
@@ -114,7 +120,7 @@ public final class BookStyles implements ResourceManagerReloadListener {
                 }
             }
             Integer tint = best == null ? null : enchantments.get(best);
-            if (tint != null) return new Style(base.model(), base.column(), base.row(), tint);
+            if (tint != null) return new Style(base.model(), base.column(), base.row(), tint, base.overlayColumn(), base.overlayRow());
         }
         return base;
     }
@@ -122,6 +128,11 @@ public final class BookStyles implements ResourceManagerReloadListener {
     /** How far a style's cell is from cell [0,0], in pixels of the picture. */
     public int[] cellShift(Style style) {
         return new int[] {style.column() * cellWidth, style.row() * cellHeight};
+    }
+
+    /** The same for its overlay cell. */
+    public int[] overlayShift(Style style) {
+        return new int[] {style.overlayColumn() * cellWidth, style.overlayRow() * cellHeight};
     }
 
     /** How far to shift what is drawn, in blocks: sideways, up, towards the spine side. */

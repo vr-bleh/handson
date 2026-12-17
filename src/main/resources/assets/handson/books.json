@@ -1,5 +1,5 @@
 {
-  "_readme": "How book objects look. Each style picks a model (assets/handson/models/book/*.json, made in Blockbench) and a cell of the picture (textures/block/book/books.png, cells are 16x24 pixels, [column,row]); a model's pixels always point into cell [0,0] and a style with another cell shifts them there. Cell [0,0] is grey where the model has tintindex 0 (the covers) so it can be coloured: 'tint' multiplies those faces, and an enchanted book uses the colour of its enchantment (first one, highest level) from 'enchantments'. The pages keep their own colour. Cell [1,0] is the author's own green book, used as it is. draw_offset_px moves only how it is drawn (x sideways, y up, z towards the spine). Models are in 16ths of a block around the middle (8,8,8); the spine faces south (+z).",
+  "_readme": "How book objects look. Each style picks a model (assets/handson/models/book/*.json, made in Blockbench) and a cell of the picture (textures/block/book/books.png, cells are 16x24 pixels, [column,row]); a model's pixels always point into cell [0,0] and a style with another cell shifts them there. Cell [0,0] is grey where the model has tintindex 0 (the covers) so it can be coloured: 'tint' multiplies those faces, and an enchanted book uses the colour of its enchantment (first one, highest level) from 'enchantments'. Pixels that must not be coloured (the gold bands) are empty in cell [0,0] and live in cell [2,0], which a style names as 'overlay' and which is drawn untinted over the tinted faces. The pages keep their own colour. Cell [1,0] is the author's own green book, used as it is. draw_offset_px moves only how it is drawn (x sideways, y up, z towards the spine). Models are in 16ths of a block around the middle (8,8,8); the spine faces south (+z).",
   "cell_px": [
     16,
     24
@@ -16,21 +16,33 @@
         0,
         0
       ],
-      "tint": "#a06a38"
+      "tint": "#a06a38",
+      "overlay": [
+        2,
+        0
+      ]
     },
     "minecraft:writable_book": {
       "cell": [
         0,
         0
       ],
-      "tint": "#4a3a34"
+      "tint": "#4a3a34",
+      "overlay": [
+        2,
+        0
+      ]
     },
     "minecraft:written_book": {
       "cell": [
         0,
         0
       ],
-      "tint": "#c04646"
+      "tint": "#c04646",
+      "overlay": [
+        2,
+        0
+      ]
     },
     "minecraft:knowledge_book": {
       "cell": [
@@ -43,14 +55,22 @@
         0,
         0
       ],
-      "tint": "#9b6bff"
+      "tint": "#9b6bff",
+      "overlay": [
+        2,
+        0
+      ]
     },
     "default": {
       "cell": [
         0,
         0
       ],
-      "tint": "#9a9aa8"
+      "tint": "#9a9aa8",
+      "overlay": [
+        2,
+        0
+      ]
     }
   },
   "enchantments": {
