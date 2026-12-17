@@ -382,7 +382,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
 
     /** How Visor holds that item in that hand, as a packet's worth, or null for items that are held by the rim. */
     private static VisorFrame.Frame visorWay(LocalPlayer player, HandType type, ItemStack stack) {
-        if (stack.isEmpty() || dev.lumaria.handson.api.ObjectShape.of(stack).kind() == dev.lumaria.handson.api.ObjectShape.Kind.DISC) {
+        var kind = dev.lumaria.handson.api.ObjectShape.of(stack).kind();
+        if (stack.isEmpty() || kind == dev.lumaria.handson.api.ObjectShape.Kind.DISC
+            || kind == dev.lumaria.handson.api.ObjectShape.Kind.BOOK) {
             return null;
         }
         return VisorFrame.of(player, type, stack);

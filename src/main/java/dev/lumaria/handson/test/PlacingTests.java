@@ -1643,6 +1643,20 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
+    public static void booksAreBoxesTheSizeOfAShelfBook(GameTestHelper helper) {
+        var shape = dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.ENCHANTED_BOOK));
+        helper.assertTrue(shape.kind() == dev.lumaria.handson.api.ObjectShape.Kind.BOOK, "a book is not a book: " + shape.kind());
+        helper.assertTrue(Math.abs(shape.halfWidth() - 0.125) < 1e-9 && Math.abs(shape.halfHeight() - 0.1875) < 1e-9
+            && Math.abs(shape.halfThick() - 0.1875) < 1e-9, "not the size of a shelf book");
+        helper.assertTrue(shape.makeBody().boxy, "not a box");
+        PlacedItem placed = spawn(helper);
+        placed.setItem(new ItemStack(Items.BOOK));
+        placed.setVisorSize(0.3f);
+        helper.assertTrue(Math.abs(placed.shape().size() - 1f) < 1e-6, "the hand's size changed a book");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void theOtherHandGetsTheRealItemToo(GameTestHelper helper) {
         try {
             ServerPlayer player = player(helper, false);

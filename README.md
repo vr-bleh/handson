@@ -4,7 +4,10 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.36.0)
+## Now (0.36.1)
+- **Books are 3D boxes:** a book object (anything in the `bookshelf_books` tag) is drawn as a box the size of a shelf book (4 by 6
+  by 6 sixteenths, spine out) in the shelf's own book colours, and collides as that box, so it looks like the book in
+  the shelf the whole way out of it.
 - **3D bookshelf pull-out:** with the "Better Bookshelves 3D" resource pack (or any pack whose books sit 6/16 deep in the slot) a
   book is pulled out of its slot: squeeze at the slot, the book stays in the slot's line and slides out as you pull your
   hand back, and once it is clear (38 cm) it is held where it is. Let go before that and it goes back in its slot. The

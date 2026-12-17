@@ -112,7 +112,8 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     public ObjectShape shape() {
         float seen = entityData.get(VISOR_SIZE);
         ObjectShape shape = ObjectShape.of(getItem());
-        return seen > 0 ? shape.scaled(seen) : shape;
+        // A book is as big as a book in a shelf, whatever the hand's item would be drawn at.
+        return seen > 0 && shape.kind() != ObjectShape.Kind.BOOK ? shape.scaled(seen) : shape;
     }
 
     /** Server: the scale Visor draws this at in the hand, kept as its size from then on. 0 for the default. */

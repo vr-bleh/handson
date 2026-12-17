@@ -26,7 +26,7 @@ import org.joml.Vector3f;
  * @param shift       how far the model is drawn off its middle, in model units after scaling
  */
 public record ObjectShape(Kind kind, float size, double halfWidth, double halfHeight, double halfThick, float shift) {
-    public enum Kind { DISC, TOOL, BLOCK, SMALL }
+    public enum Kind { DISC, TOOL, BLOCK, SMALL, BOOK }
 
     public static final ObjectShape DISC = new ObjectShape(Kind.DISC, HandsOn.DISC_SIZE, HandsOn.DISC_SIZE * 15 / 32.0,
         HandsOn.DISC_SIZE * 10 / 32.0, HandsOn.DISC_SIZE * 0.04, 1f / 32f);
@@ -36,6 +36,9 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
     public static final ObjectShape SMALL = flat(Kind.SMALL, 0.24f);
     /** A block: a cube 0.3 across (block models are drawn at half size by the game, hence twice the scale). */
     public static final ObjectShape BLOCK = new ObjectShape(Kind.BLOCK, 0.6f, 0.14, 0.14, 0.14, 0f);
+
+    /** A book as the chiseled bookshelf has it: 4 across, 6 high and 6 deep sixteenths of a block, drawn as a box. */
+    public static final ObjectShape BOOK = new ObjectShape(Kind.BOOK, 1f, 0.125, 0.1875, 0.1875, 0f);
 
     private static ObjectShape flat(Kind kind, float size) {
         return new ObjectShape(kind, size, size * 0.45, size * 0.45, size * 0.04, 0f);
@@ -56,6 +59,7 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
         if (stack.is(AS_TOOL)) return TOOL;
         if (stack.is(AS_BLOCK)) return BLOCK;
         if (stack.is(AS_SMALL)) return SMALL;
+        if (stack.is(net.minecraft.tags.ItemTags.BOOKSHELF_BOOKS)) return BOOK;
         if (stack.has(DataComponents.JUKEBOX_PLAYABLE)) return DISC;
         if (stack.getItem() instanceof BlockItem) return BLOCK;
         if (stack.has(DataComponents.TOOL) || stack.getItem() instanceof ProjectileWeaponItem) return TOOL;
