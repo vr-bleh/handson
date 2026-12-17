@@ -39,6 +39,11 @@ public final class Profile {
         }
     }
 
+    /** A line in the log for what just happened, only while profiling: for working out what went wrong afterwards. */
+    public static void note(String what) {
+        if (enabled) LOGGER.info("Hands On: {}", what);
+    }
+
     /** A plain count with no timing: reported as n and as the worst single value. */
     public static void count(String what, long amount) {
         if (!enabled) return;

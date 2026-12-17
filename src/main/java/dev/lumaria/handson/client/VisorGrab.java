@@ -91,13 +91,18 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         for (HandType type : HandType.values()) {
             InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             PhysicsEntity held = PhysicsEntity.inHand(player, hand);
-            boolean open = held != null && !gripDown.contains(type) && !claimed.contains(type) && !catching.containsKey(type) && !held.isGuessedHeld();
-            if (!open) {
+            boolean shut = held != null && !gripDown.contains(type) && !catching.containsKey(type) && !held.isGuessedHeld()
+                && Minecraft.getInstance().screen == null;
+            // A claim whose release never came (a menu opened over it, say) must not keep it in the hand for good.
+            boolean open = shut && (!claimed.contains(type) || stuck.getOrDefault(type, 0) >= 40);
+            if (!shut) {
                 stuck.remove(type);
                 continue;
             }
             int ticks = stuck.merge(type, 1, Integer::sum);
-            if (ticks == 6) {
+            if (open && (ticks == 6 || ticks == 41)) {
+                Profile.note("unstick " + type + " after " + ticks + " ticks, claimed=" + claimed.contains(type));
+                claimed.remove(type);
                 letGo(player, type, hand, type == HandType.OFFHAND);
                 stuck.put(type, -14);
             }
@@ -291,6 +296,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
 
         if (event.isPressEvent()) gripDown.add(hand);
         else gripDown.remove(hand);
+        Profile.note("grip " + (event.isPressEvent() ? "down " : "up ") + hand + ", in hand: "
+            + player.getItemInHand(mcHand).getItem() + ", holding: " + PhysicsEntity.inHand(player, mcHand));
         if (!event.isPressEvent()) asked.remove(hand);
 
         if (event.isPressEvent()) {
@@ -350,6 +357,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     private void letGo(LocalPlayer player, HandType type, InteractionHand hand, boolean offhand) {
         var local = VisorAPI.client().getVRLocalPlayer();
         PhysicsEntity held = PhysicsEntity.inHand(player, hand);
+        Profile.note("let go " + type + (held != null ? " holding " + held.getType().toShortString() : " holding nothing"));
+        // The real item in the hand goes a moment after the object does: do not draw it in between.
+        if (held != null) HeldDiscPose.hideFor(type, 10);
         if (local == null || local.getPoseData() == null) {
             send(new Grip(offhand, Grip.LET_GO, speed(type), spin(type)));
             return;
@@ -529,6 +539,11 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                 double along = to.dot(aim);
                 double off = to.subtract(aim.scale(along)).length();
                 if (along <= 0 || distance > REACH || off > 0.1 + along * 0.1) continue;
+                // Pointing is not seeing through walls or floors: nothing in a hole below is meant.
+                Vec3 middle = item.getBoundingBox().getCenter();
+                if (player.level().clip(new net.minecraft.world.level.ClipContext(from, middle,
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE,
+                    player)).getType() != net.minecraft.world.phys.HitResult.Type.MISS) continue;
                 score = 10 + off / along;
             }
             if (score < bestScore) {

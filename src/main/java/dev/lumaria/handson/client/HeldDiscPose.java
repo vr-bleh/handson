@@ -37,9 +37,30 @@ final class HeldDiscPose extends VRHandItemPose {
         return ComponentPriority.HIGHEST;
     }
 
+    /** Until this game tick the item in that hand stays hidden: the object was just let go, the item is about to follow. */
+    private static final java.util.Map<HandType, Long> HIDDEN_UNTIL = new java.util.EnumMap<>(HandType.class);
+
+    /** The object in this hand has just left it: keep the real item out of sight until the server takes it too. */
+    static void hideFor(HandType hand, int ticks) {
+        var level = Minecraft.getInstance().level;
+        if (level != null) HIDDEN_UNTIL.put(hand, level.getGameTime() + ticks);
+    }
+
+    private static boolean justLetGo(HandType hand, ItemStack stack) {
+        var level = Minecraft.getInstance().level;
+        Long until = HIDDEN_UNTIL.get(hand);
+        if (until == null || level == null) return false;
+        if (stack.isEmpty() || level.getGameTime() > until) {
+            HIDDEN_UNTIL.remove(hand);
+            return false;
+        }
+        return true;
+    }
+
     @Override
     public boolean canApplyPose(AbstractClientPlayer player, HandType hand, ItemStack stack) {
         if (!stack.is(HandsOn.PLACEABLE)) return false;
+        if (justLetGo(hand, stack)) return true;
         // Tools are drawn as the game draws them, until they are held as an object: then the real item in the hand is
         // hidden, and the object is what is seen.
         return dev.lumaria.handson.api.ObjectShape.of(stack).kind() != dev.lumaria.handson.api.ObjectShape.Kind.TOOL
@@ -55,7 +76,7 @@ final class HeldDiscPose extends VRHandItemPose {
     public void applyPose(PoseStack pose, AbstractClientPlayer player, HandType hand, ItemStack stack,
                           float equip, float partialTick) {
         // The real item stays in the hand while the object is held; only the object is shown.
-        if (heldAsObject(player, hand)) {
+        if (heldAsObject(player, hand) || justLetGo(hand, stack)) {
             pose.scale(0f, 0f, 0f);
             return;
         }

@@ -2,6 +2,7 @@ package dev.lumaria.handson.api;
 
 import dev.lumaria.handson.Flight;
 import dev.lumaria.handson.Hands;
+import dev.lumaria.handson.Profile;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -207,7 +208,7 @@ public abstract class PhysicsEntity extends Entity {
         return body().reachedBy(ball);
     }
 
-    /** Server: which inventory slot holds the real item while this is held in the main hand, or -1. */
+    /** Server: which inventory slot holds the real item while this is held, or -1. */
     private int mirrorSlot = -1;
     /** Tests only: players who get the real item in the hand without being in VR. */
     public static final java.util.Set<java.util.UUID> MIRROR_TEST_PLAYERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -226,23 +227,30 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     /**
-     * While it is held in the main hand, the real item sits in the hand too, so the game's own use (swing, eat, place)
+     * While it is held in a hand, the real item sits in that hand too, so the game's own use (swing, eat, place)
      * works at once, and this object is only what is seen and bumped into. Only for a stack of one into an empty slot.
      */
     private void startMirror(ServerPlayer player, InteractionHand hand) {
-        if (hand != InteractionHand.MAIN_HAND || !(MIRROR_TEST_PLAYERS.contains(player.getUUID()) || Hands.isVR(player))) return;
+        if (!(MIRROR_TEST_PLAYERS.contains(player.getUUID()) || Hands.isVR(player))) return;
         ItemStack mine = itemForHand();
         var inventory = player.getInventory();
-        if (mine.isEmpty() || mine.getCount() != 1 || !inventory.getItem(inventory.selected).isEmpty()) return;
-        inventory.setItem(inventory.selected, mine.copy());
-        mirrorSlot = inventory.selected;
+        // The main hand is the selected hotbar slot; the other is the off hand slot.
+        int slot = hand == InteractionHand.MAIN_HAND ? inventory.selected : OFFHAND_SLOT;
+        if (mine.isEmpty() || mine.getCount() != 1 || !inventory.getItem(slot).isEmpty()) return;
+        inventory.setItem(slot, mine.copy());
+        mirrorSlot = slot;
+        Profile.note("mirror start " + hand + " slot " + slot + " " + mine.getItem());
     }
+
+    /** The inventory index of the off hand. */
+    private static final int OFFHAND_SLOT = 40;
 
     /** Let go: the real item leaves the hand and this is that item again (or nothing, if it was used up). */
     private void endMirror() {
         if (mirrorSlot < 0) return;
         int slot = mirrorSlot;
         mirrorSlot = -1;
+        Profile.note("mirror end, slot " + slot);
         ServerPlayer player = holder == null ? null : level().getServer().getPlayerList().getPlayer(holder);
         if (player == null) return;
         ItemStack real = player.getInventory().getItem(slot);
@@ -255,6 +263,7 @@ public abstract class PhysicsEntity extends Entity {
         if (mirrorSlot < 0) return;
         int slot = mirrorSlot;
         mirrorSlot = -1;
+        Profile.note("mirror dropped, slot " + slot);
         ServerPlayer player = holder == null ? null : level().getServer().getPlayerList().getPlayer(holder);
         if (player != null) player.getInventory().setItem(slot, ItemStack.EMPTY);
     }
@@ -263,6 +272,7 @@ public abstract class PhysicsEntity extends Entity {
     private void abandonMirror() {
         if (mirrorSlot < 0) return;
         mirrorSlot = -1;
+        Profile.note("mirror abandoned");
         adoptItem(ItemStack.EMPTY);
     }
 
@@ -272,6 +282,7 @@ public abstract class PhysicsEntity extends Entity {
         ItemStack real = player.getInventory().getItem(mirrorSlot);
         if (real.isEmpty()) {
             // Eaten, placed, thrown away or moved: the item is wherever it went; this has nothing left to be.
+            Profile.note("mirror: slot " + mirrorSlot + " went empty");
             mirrorSlot = -1;
             adoptItem(ItemStack.EMPTY);
         } else if (!ItemStack.matches(real, itemForHand())) {
@@ -287,6 +298,7 @@ public abstract class PhysicsEntity extends Entity {
 
     /** Server: it stays in this hand, at this grip, until {@link #release}. */
     public void hold(ServerPlayer player, InteractionHand hand, HeldGrip grip) {
+        Profile.note("hold " + hand + " " + getType().toShortString());
         // Passed from one hand to the other: the real item goes back to being this before it goes into the new hand.
         endMirror();
         stopPull();
@@ -304,6 +316,7 @@ public abstract class PhysicsEntity extends Entity {
 
     /** Server: the hand let go. It is loose again, where it is. */
     public void release() {
+        Profile.note("release " + getType().toShortString());
         endMirror();
         holder = null;
         entityData.set(HOLDER, -1);

@@ -1342,6 +1342,26 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
+    public static void theOtherHandGetsTheRealItemToo(GameTestHelper helper) {
+        try {
+            ServerPlayer player = player(helper, false);
+            PhysicsEntity.MIRROR_TEST_PLAYERS.add(player.getUUID());
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.IRON_HOE));
+            new Grip(true, Grip.TAKE_OUT).apply(player);
+            PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.OFF_HAND);
+            helper.assertTrue(held != null && held.isMirrored(), "not mirrored in the other hand");
+            helper.assertTrue(player.getOffhandItem().is(Items.IRON_HOE), "the real item is not in the other hand");
+            helper.assertTrue(player.getMainHandItem().isEmpty(), "it went to the wrong hand");
+            new Grip(true, Grip.LET_GO).apply(player);
+            helper.assertTrue(player.getOffhandItem().isEmpty(), "the other hand kept the item");
+            helper.assertTrue(held instanceof PlacedItem free && free.getItem().is(Items.IRON_HOE), "it did not come back");
+            helper.succeed();
+        } finally {
+            PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+        }
+    }
+
+    @GameTest(template = "empty")
     public static void useOfTheRealItemCarriesOverToTheObject(GameTestHelper helper) {
         try {
             ServerPlayer player = mirrored(helper, new ItemStack(Items.DIAMOND_SWORD));
