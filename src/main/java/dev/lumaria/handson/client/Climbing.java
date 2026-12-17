@@ -1,6 +1,7 @@
 package dev.lumaria.handson.client;
 
 import dev.lumaria.handson.Hold;
+import dev.lumaria.handson.PushRules;
 import dev.lumaria.handson.Ships;
 import dev.lumaria.handson.Stats;
 import dev.lumaria.handson.Surfaces;
@@ -34,7 +35,7 @@ final class Climbing {
     /** At speed 5, the fastest the body is pulled or pushed along, in blocks a tick. */
     private static final double FASTEST = 0.45;
     /** A hand held back this far by a surface is pushing on it. */
-    private static final double PRESSED = 0.01;
+    private static final double PRESSED = 0.03;
 
     private final Map<HandType, Ships.Anchor> anchors = new EnumMap<>(HandType.class);
     private boolean pushing;
@@ -140,7 +141,14 @@ final class Climbing {
      * body goes back, drag along it (in the air) and the body goes the other way. Nothing carries on
      * afterwards unless the hand came away with a real shove.
      */
+    /** What is left of each hand's push; a hand not listed has all of it. */
+    private final Map<HandType, Double> budget = new EnumMap<>(HandType.class);
+
     private void pushOff(LocalPlayer player) {
+        if (PushRules.refills(player.onGround(), player.isInWater(), player.onClimbable(), !anchors.isEmpty(),
+                player.getAbilities().flying)) {
+            budget.clear();
+        }
         var vr = VisorAPI.client().getVRLocalPlayer();
         var drawn = vr.getPoseData(PlayerPoseType.RENDER);
         if (drawn == null) return;
@@ -173,8 +181,13 @@ final class Climbing {
                 if (depth < -LIFTED) fling = average(contact.recent);
                 continue;
             }
-            // Never pulled towards the surface; on the ground, feet do the gripping.
-            Vec3 move = contact.normal.scale(Math.max(depth, 0)).add(player.onGround() ? Vec3.ZERO : along);
+            // Only ever pushed away from the surface, never along it: dragging a hand over a wall must not move
+            // you, or a wall can be climbed by alternating strokes. And only so far in all, until you stand again.
+            double give = PushRules.allowed(player.onGround(), contact.normal, depth,
+                budget.getOrDefault(type, PushRules.BUDGET));
+            if (give <= 0) continue;
+            budget.merge(type, PushRules.BUDGET - give, (was, spent) -> was - give);
+            Vec3 move = contact.normal.scale(give);
             contact.recent.addLast(move);
             if (contact.recent.size() > 3) contact.recent.removeFirst();
             sum = sum.add(move);

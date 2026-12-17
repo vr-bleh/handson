@@ -77,7 +77,8 @@ public record Stats(int speed, int strength) implements CustomPacketPayload {
     }
 
     public double throwScale() {
-        return 0.5 + 0.1 * strength;
+        // A wider range than speed: a weak player hardly throws, a strong one throws well beyond normal.
+        return 0.3 + 0.14 * strength;
     }
 
     /**
