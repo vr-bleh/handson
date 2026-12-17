@@ -47,7 +47,11 @@ public final class HandBody {
 
     /** The rim of a held disc, so it does not go through things either. */
     public static void addDisc(List<Part> parts, Quaternionf handTurn, HeldGrip grip) {
-        DiscBody disc = DiscBody.disc();
+        addDisc(parts, handTurn, grip, ObjectShape.DISC);
+    }
+
+    public static void addDisc(List<Part> parts, Quaternionf handTurn, HeldGrip grip, ObjectShape shape) {
+        DiscBody disc = shape.makeBody();
         Vector3f middle = handTurn.transform(new Vector3f(grip.offset()));
         Quaternionf turned = handTurn.mul(grip.turn(), new Quaternionf());
         for (int i = 0; i < 8; i++) {

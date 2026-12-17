@@ -97,7 +97,8 @@ public abstract class PhysicsEntity extends Entity {
     private long lastClatter;
 
     /** The shape and motion, only simulated on the server. An oval the size of a disc item. */
-    private final DiscBody body = DiscBody.disc();
+    private DiscBody body = DiscBody.disc();
+    private ObjectShape builtFor = ObjectShape.DISC;
     private int stillTicks;
     private boolean asleep;
     /** Extra things pushing it this tick only. */
@@ -135,16 +136,16 @@ public abstract class PhysicsEntity extends Entity {
     /** Set how it is turned and how it is turning, as when a hand lets go of it. */
     public void setTumble(Quaternionf orientation, Vector3f turning) {
         entityData.set(ORIENTATION, new Quaternionf(orientation).normalize());
-        body.spin.set(turning);
+        body().spin.set(turning);
         wake();
     }
 
     /** Stand it on its rim if it was let go of gently and nearly upright. */
     public void standIfNearlyUpright() {
-        body.orientation.set(getOrientation());
-        body.velocity.set(getDeltaMovement().x, getDeltaMovement().y, getDeltaMovement().z);
-        if (body.standIfNearlyUpright()) {
-            entityData.set(ORIENTATION, body.orientation.get(new Quaternionf()));
+        body().orientation.set(getOrientation());
+        body().velocity.set(getDeltaMovement().x, getDeltaMovement().y, getDeltaMovement().z);
+        if (body().standIfNearlyUpright()) {
+            entityData.set(ORIENTATION, body().orientation.get(new Quaternionf()));
             setDeltaMovement(Vec3.ZERO);
         }
     }
@@ -163,7 +164,7 @@ public abstract class PhysicsEntity extends Entity {
 
     /** The point of its surface closest to somewhere. */
     public Vec3 nearestPoint(Vec3 to, float partialTick) {
-        DiscBody shape = new DiscBody(body.halfWidth, body.halfHeight, body.halfThickness);
+        DiscBody shape = new DiscBody(body().halfWidth, body().halfHeight, body().halfThickness);
         shape.position.set(getX(), getY(), getZ());
         shape.orientation.set(level().isClientSide ? getOrientation(partialTick) : getOrientation()).normalize();
         Vector3d point = shape.nearest(new Vector3d(to.x, to.y, to.z));
@@ -200,9 +201,9 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     private boolean reaches(DiscBody.Ball ball) {
-        body.position.set(getX(), getY(), getZ());
-        body.orientation.set(getOrientation()).normalize();
-        return body.reachedBy(ball);
+        body().position.set(getX(), getY(), getZ());
+        body().orientation.set(getOrientation()).normalize();
+        return body().reachedBy(ball);
     }
 
     /** Server: it stays in this hand, at this grip, until {@link #release}. */
@@ -234,6 +235,20 @@ public abstract class PhysicsEntity extends Entity {
     /** Client: whether the server says it is in the off hand. */
     public boolean heldInOffhand() {
         return entityData.get(HELD_OFFHAND);
+    }
+
+    /** What it is shaped like. Rebuilt whenever the item, and so the shape, changes. */
+    public ObjectShape shape() {
+        return ObjectShape.DISC;
+    }
+
+    private DiscBody body() {
+        ObjectShape wanted = shape();
+        if (!wanted.equals(builtFor)) {
+            body = wanted.makeBody();
+            builtFor = wanted;
+        }
+        return body;
     }
 
     /** Whether any hand has it, as far as this computer knows. */
@@ -282,7 +297,7 @@ public abstract class PhysicsEntity extends Entity {
     public void guessReleased(InteractionHand hand, Pose from, Vec3 velocity, Vector3f twist) {
         guessHeld = 0;
         releasedFrom = hand;
-        DiscBody thrown = DiscBody.disc();
+        DiscBody thrown = shape().makeBody();
         thrown.position.set(from.position().x, from.position().y, from.position().z);
         thrown.orientation.set(from.turn()).normalize();
         Vec3 throwing = Throw.velocity(velocity);
@@ -341,7 +356,7 @@ public abstract class PhysicsEntity extends Entity {
     /** Client: something of ours knocked it. Take charge, unless someone else has it. */
     boolean takeOver(DiscBody knocked) {
         if (isFixture() || isHeld() || entityData.get(OWNER) != -1 || flight != null) return false;
-        DiscBody mine = DiscBody.disc();
+        DiscBody mine = shape().makeBody();
         mine.position.set(knocked.position);
         mine.orientation.set(knocked.orientation);
         mine.velocity.set(knocked.velocity);
@@ -405,13 +420,13 @@ public abstract class PhysicsEntity extends Entity {
         Vec3 moving = Throw.velocity(new Vec3(news.velocity()));
         clatter(getDeltaMovement(), moving);
         setDeltaMovement(moving);
-        body.spin.set(news.spin());
+        body().spin.set(news.spin());
         entityData.set(ORIENTATION, new Quaternionf(news.turn()).normalize());
         entityData.set(AIRBORNE, !news.resting());
         if (news.done()) {
             disown();
             if (news.resting()) {
-                body.position.set(getX(), getY(), getZ());
+                body().position.set(getX(), getY(), getZ());
                 fallAsleep();
             } else {
                 wake();
@@ -641,13 +656,13 @@ public abstract class PhysicsEntity extends Entity {
 
     /** Its shape and motion as they are now, ready to be simulated. */
     DiscBody load(Vec3 velocity) {
-        body.position.set(getX(), getY(), getZ());
-        body.velocity.set(velocity.x, velocity.y, velocity.z);
-        body.orientation.set(getOrientation()).normalize();
-        body.fixed = false;
-        body.gravity = DiscBody.GRAVITY;
-        body.limbs.clear();
-        return body;
+        body().position.set(getX(), getY(), getZ());
+        body().velocity.set(velocity.x, velocity.y, velocity.z);
+        body().orientation.set(getOrientation()).normalize();
+        body().fixed = false;
+        body().gravity = DiscBody.GRAVITY;
+        body().limbs.clear();
+        return body();
     }
 
     /** For one that is not moving by itself this tick: resting, or carried by a hand. */
@@ -687,7 +702,7 @@ public abstract class PhysicsEntity extends Entity {
     private void fallAsleep() {
         asleep = true;
         entityData.set(RESTING, true);
-        body.spin.zero();
+        body().spin.zero();
         setDeltaMovement(Vec3.ZERO);
         entityData.set(AIRBORNE, false);
         restingOn.clear();
@@ -758,7 +773,8 @@ public abstract class PhysicsEntity extends Entity {
     /** The position is the middle of the object, so it can turn about it. */
     @Override
     protected AABB makeBoundingBox() {
-        return AABB.ofSize(position(), 0.4, 0.4, 0.4);
+        double size = entityData == null ? 0.4 : shape().bound();
+        return AABB.ofSize(position(), size, size, size);
     }
 
     @Override

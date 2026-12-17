@@ -87,7 +87,7 @@ public final class Hands {
         Quaternionf turn = rotation(player, hand);
         List<HandBody.Part> parts = HandBody.arm(turn);
         PhysicsEntity held = PhysicsEntity.inHand(player, hand);
-        if (held != null && !held.isGuided()) HandBody.addDisc(parts, turn, held.heldGrip());
+        if (held != null && !held.isGuided()) HandBody.addDisc(parts, turn, held.heldGrip(), held.shape());
         Vec3 eye = player.getEyePosition();
         Vector3d found = limb.hand.follow(HandBody.blocks(player.level()),
             new Vector3d(tracked.x, tracked.y, tracked.z), parts, 0.3, new Vector3d(eye.x, eye.y - 0.3, eye.z));

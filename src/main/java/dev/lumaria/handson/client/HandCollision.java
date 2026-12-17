@@ -55,7 +55,7 @@ public final class HandCollision {
         List<HandBody.Part> parts = HandBody.arm(turn);
         InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         PhysicsEntity held = PhysicsEntity.inHand(player, hand);
-        if (held != null && !held.isGuided()) HandBody.addDisc(parts, turn, held.heldGrip());
+        if (held != null && !held.isGuided()) HandBody.addDisc(parts, turn, held.heldGrip(), held.shape());
         long now = System.nanoTime();
         double seconds = Math.min(0.05, (now - LAST.getOrDefault(type, now)) / 1.0e9);
         LAST.put(type, now);

@@ -321,7 +321,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             return;
         }
         Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
-        HeldGrip grip = held != null ? held.heldGrip() : HeldGrip.byTheRim();
+        HeldGrip grip = held != null ? held.heldGrip()
+            : HeldGrip.byTheRim(dev.lumaria.handson.api.ObjectShape.of(player.getItemInHand(hand)));
         Vec3 at = where.add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
         Quaternionf facing = turn.mul(grip.turn(), new Quaternionf());
         // Stronger arms throw harder.

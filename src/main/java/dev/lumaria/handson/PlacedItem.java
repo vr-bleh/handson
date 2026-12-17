@@ -2,6 +2,7 @@ package dev.lumaria.handson;
 
 import dev.lumaria.handson.api.Grabbable;
 import dev.lumaria.handson.api.HeldGrip;
+import dev.lumaria.handson.api.ObjectShape;
 import dev.lumaria.handson.api.PhysicsEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -89,6 +90,11 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     public ItemStack getItem() {
         return entityData.get(ITEM);
+    }
+
+    @Override
+    public ObjectShape shape() {
+        return ObjectShape.of(getItem());
     }
 
     public void setItem(ItemStack stack) {
@@ -285,7 +291,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     /** Bring a jukebox's record back up, half out, to be taken. False if there is none to bring. */
     public static boolean popOut(Level level, BlockPos pos, float yaw) {
         if (level.isClientSide || !(level.getBlockEntity(pos) instanceof JukeboxBlockEntity box)
-            || !box.getTheItem().is(HandsOn.PLACEABLE) || taken(level, pos, null)) {
+            || !box.getTheItem().has(net.minecraft.core.component.DataComponents.JUKEBOX_PLAYABLE) || taken(level, pos, null)) {
             return false;
         }
         PlacedItem disc = new PlacedItem(HandsOn.PLACED_ITEM.get(), level);
@@ -350,7 +356,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         }
         double distance = position().distanceTo(Hands.position(player, hand));
         if (grip != null && (isHeld() || distance <= 1)) hold(player, hand, grip);
-        else if (isHeld() || distance <= TOUCHING) hold(player, hand, HeldGrip.byTheRim());
+        else if (isHeld() || distance <= TOUCHING) hold(player, hand, HeldGrip.byTheRim(shape()));
         else pullTo(player, hand);
     }
 
@@ -358,7 +364,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     private HeldGrip asItIs(ServerPlayer player, InteractionHand hand) {
         Quaternionf turn = Hands.rotation(player, hand);
         Vector3f reach = position().subtract(Hands.position(player, hand)).toVector3f();
-        if (reach.length() > 0.35f) reach = turn.transform(new Vector3f(0, 0, -HandsOn.HELD_AT_RIM));
+        if (reach.length() > 0.35f) reach = turn.transform(new Vector3f(0, 0, -shape().rim()));
         return HeldGrip.from(reach, getOrientation(), turn);
     }
 
@@ -370,7 +376,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     @Override
     protected void reachedHand(ServerPlayer player, InteractionHand hand) {
         // If the hand was filled on the way, it just drops.
-        if (canGrab(player, hand)) hold(player, hand, HeldGrip.byTheRim());
+        if (canGrab(player, hand)) hold(player, hand, HeldGrip.byTheRim(shape()));
     }
 
     @Override

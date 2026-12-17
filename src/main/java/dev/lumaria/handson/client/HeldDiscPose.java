@@ -62,11 +62,12 @@ final class HeldDiscPose extends VRHandItemPose {
         pose.mulPose(visor.last().pose().invert(new Matrix4f()));
 
         // Where it was grabbed, or by the rim.
-        HeldGrip grip = stack.getOrDefault(HandsOn.GRIP.get(), HeldGrip.byTheRim());
+        var shape = dev.lumaria.handson.api.ObjectShape.of(stack);
+        HeldGrip grip = stack.getOrDefault(HandsOn.GRIP.get(), HeldGrip.byTheRim(shape));
         pose.translate(grip.offset().x, grip.offset().y, grip.offset().z);
         pose.mulPose(grip.turn());
-        pose.scale(HandsOn.DISC_SIZE, HandsOn.DISC_SIZE, HandsOn.DISC_SIZE);
-        pose.translate(-1f / 32f, 0f, 0f);
+        pose.scale(shape.size(), shape.size(), shape.size());
+        pose.translate(-shape.shift(), 0f, 0f);
         pose.mulPose(Axis.YP.rotationDegrees(180));
 
         // Cancel the third-person display setting that Visor draws the item with next.

@@ -1199,4 +1199,72 @@ public class PlacingTests {
         helper.assertTrue(worst < 3000, "a few discs take " + worst + " us a tick");
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void everyKindOfItemGetsItsOwnShape(GameTestHelper helper) {
+        var disc = dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.MUSIC_DISC_CAT));
+        var sword = dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.DIAMOND_SWORD));
+        var pick = dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.IRON_PICKAXE));
+        var block = dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.STONE));
+        var small = dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.APPLE));
+        helper.assertTrue(disc == dev.lumaria.handson.api.ObjectShape.DISC, "disc");
+        helper.assertTrue(sword == dev.lumaria.handson.api.ObjectShape.TOOL && pick == sword, "tools");
+        helper.assertTrue(block == dev.lumaria.handson.api.ObjectShape.BLOCK, "blocks");
+        helper.assertTrue(small == dev.lumaria.handson.api.ObjectShape.SMALL, "small things");
+        // Bigger things sit further out in the hand, and a block is thick.
+        helper.assertTrue(sword.rim() > disc.rim() && sword.rim() > small.rim(), "rims");
+        helper.assertTrue(block.halfThick() > 5 * disc.halfThick(), "a block is thick");
+        helper.assertTrue(disc.bound() == 0.4, "the disc's box changed: " + disc.bound());
+        helper.succeed();
+    }
+
+    private static PlacedItem dropped(GameTestHelper helper, ItemStack stack, double height) {
+        floor(helper);
+        PlacedItem placed = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.5, 2 + height, 2.5));
+        placed.setItem(stack);
+        return placed;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aToolAndABlockFallAndRestOnTheFloor(GameTestHelper helper) {
+        PlacedItem sword = dropped(helper, new ItemStack(Items.DIAMOND_SWORD), 1.0);
+        PlacedItem stone = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(4.5, 3.0, 2.5));
+        stone.setItem(new ItemStack(Items.STONE));
+        helper.runAtTickTime(150, () -> {
+            double top = floorTop(helper);
+            double swordLow = sword.getY() - top;
+            double stoneLow = stone.getY() - top;
+            helper.assertTrue(swordLow > 0.0 && swordLow < 0.35, "the sword rests at " + swordLow);
+            helper.assertTrue(stoneLow > 0.08 && stoneLow < 0.3, "the block rests at " + stoneLow);
+            helper.assertTrue(!sword.isRemoved() && !stone.isRemoved(), "something vanished");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aSwordCanBeTakenOutAndHeldAtItsOwnDistance(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_SWORD));
+        new Grip(false, Grip.TAKE_OUT).apply(player);
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "the sword stayed in the hand");
+        PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(held != null, "nothing held");
+        helper.assertTrue(Math.abs(held.heldGrip().offset().z + dev.lumaria.handson.api.ObjectShape.TOOL.rim()) < 1.0e-4, "held at the wrong distance");
+        // Put a jukebox in reach: a sword is not a record.
+        helper.setBlock(new BlockPos(2, 2, 2), Blocks.JUKEBOX);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void onlyRecordsGoIntoJukeboxes(GameTestHelper helper) {
+        floor(helper);
+        helper.setBlock(new BlockPos(2, 2, 2), Blocks.JUKEBOX);
+        PlacedItem sword = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.5, 3.1, 2.5));
+        sword.setItem(new ItemStack(Items.DIAMOND_SWORD));
+        helper.runAtTickTime(60, () -> {
+            var box = (net.minecraft.world.level.block.entity.JukeboxBlockEntity) helper.getBlockEntity(new BlockPos(2, 2, 2));
+            helper.assertTrue(box.getTheItem().isEmpty(), "a sword went into a jukebox");
+            helper.succeed();
+        });
+    }
 }

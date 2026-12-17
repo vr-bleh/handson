@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.26.1)
+## Now (0.27.0)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how fast climbing pulls you. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
@@ -39,6 +39,12 @@ Not yet reviewed line by line.
   the controller. A tap in the controller marks the contact (`HandBody`).
 - The arms drawn are Visor's own. (Two-part arms with elbows were tried in 0.10 and dropped: they looked worse.)
 - Hand and forearm touch loose objects, so a disc can lie on your arm.
+- **Objects (any item):** what can be grabbed, thrown and put down as a physical object is the item tag
+  `handson:placeable`: music discs, swords, pickaxes, axes, shovels, hoes and sticks to start with. Add any item or
+  tag to it with a data pack. The size and shape come from the item: a disc is an oval plate, a tool a big flat
+  plate, a block (add `#minecraft:planks` to the tag to see) a small cube, anything else a small flat plate, each held
+  by its edge at its own distance from the hand. With one of these in your hand, the grip takes it out as an object (as
+  it does for discs), and dropping it in VR leaves it at your hand. Only music discs go into a jukebox.
 - **Jukebox:** hold a disc upright over the slot of an empty one (it does not turn itself for you) and push it down and it goes in as far as you push,
   and plays once it is all the way in. Let go part way and it stands there; grab it, or push it on with a hand.
   Hit the top to pop the record back up halfway, the same way round as it went in; one you pushed in also comes up when its song ends.

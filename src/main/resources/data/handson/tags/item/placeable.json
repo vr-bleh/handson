@@ -1,1 +1,11 @@
-{"values": ["#c:music_discs"]}
+{
+ "values": [
+  "#c:music_discs",
+  "#minecraft:swords",
+  "#minecraft:pickaxes",
+  "#minecraft:axes",
+  "#minecraft:shovels",
+  "#minecraft:hoes",
+  "minecraft:stick"
+ ]
+}

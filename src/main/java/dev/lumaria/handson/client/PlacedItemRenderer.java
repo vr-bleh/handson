@@ -35,9 +35,10 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
         } else {
             pose.mulPose(entity.getOrientation(partialTick));
         }
-        pose.scale(HandsOn.DISC_SIZE, HandsOn.DISC_SIZE, HandsOn.DISC_SIZE);
+        var shape = entity.shape();
+        pose.scale(shape.size(), shape.size(), shape.size());
         // The disc is drawn half a pixel off the middle of its texture.
-        pose.translate(-1f / 32f, 0f, 0f);
+        pose.translate(-shape.shift(), 0f, 0f);
         items.renderStatic(entity.getItem(), ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY,
             pose, buffers, entity.level(), entity.getId());
         pose.popPose();
