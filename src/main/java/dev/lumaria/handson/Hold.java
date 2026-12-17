@@ -1,5 +1,7 @@
 package dev.lumaria.handson;
 
+import dev.lumaria.handson.api.ShipFrames;
+
 import io.netty.buffer.ByteBuf;
 import java.util.HashMap;
 import java.util.Map;
@@ -14,6 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -72,7 +75,13 @@ public record Hold(int which, boolean holding, Optional<BlockPos> handle, float 
             }
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> HOLDING.remove(event.getEntity().getUUID()));
-        if (Ships.PRESENT) SableShips.register();
+    }
+
+    /** Server: tell a player how much of a pull is theirs; skipped for a game that cannot take it. */
+    public static void sendHeft(ServerPlayer player, float share) {
+        if (player.connection != null && player.connection.hasChannel(Heft.TYPE)) {
+            PacketDistributor.sendToPlayer(player, new Heft(share));
+        }
     }
 
     private void apply(ServerPlayer player) {
@@ -82,11 +91,12 @@ public record Hold(int which, boolean holding, Optional<BlockPos> handle, float 
         else hands.remove(which);
         if (hands.isEmpty()) HOLDING.remove(player.getUUID());
 
-        if (!Ships.PRESENT || which == PUSHING) return;
+        ShipFrames ships = Ships.frames();
+        if (ships == null || which == PUSHING) return;
         InteractionHand hand = which == 1 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         BlockPos pos = holding ? handle.filter(at -> player.level().isLoaded(at)
             && player.level().getBlockState(at).is(Surfaces.HANDLES)).orElse(null) : null;
         float ahead = which == LOOKING ? Math.max(1f, Math.min(reach, 2.5f)) : 0f;
-        SableShips.holdHandle(player, hand, pos, ahead);
+        ships.holdHandle(player, hand, pos, ahead);
     }
 }
