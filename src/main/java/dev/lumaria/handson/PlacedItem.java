@@ -227,6 +227,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         box.setTheItem(getItem().copy());
         box.getPersistentData().putBoolean(BY_HAND, true);
         box.getPersistentData().putFloat(HEADING, getYRot());
+        box.getPersistentData().putLong(Eject.INSERTED_AT, level().getGameTime());
         click(SoundEvents.WOODEN_BUTTON_CLICK_ON, 1f, 0.8f);
         box.setChanged();
         discard();
@@ -291,6 +292,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         disc.setItem(box.getTheItem().copy());
         box.setTheItem(ItemStack.EMPTY);
         box.getPersistentData().remove(BY_HAND);
+        Eject.stopAgain(level, pos);
         disc.jukebox = pos.immutable();
         disc.rising = RISE_TICKS;
         disc.setYRot(box.getPersistentData().contains(HEADING) ? box.getPersistentData().getFloat(HEADING) : yaw);

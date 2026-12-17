@@ -66,6 +66,30 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     private final Map<HandType, Integer> lastNotch = new EnumMap<>(HandType.class);
     private final Climbing climbing = new Climbing();
 
+    /** Hands whose grip has been open while the server still shows them holding something, and for how long. */
+    private final Map<HandType, Integer> stuck = new EnumMap<>(HandType.class);
+
+    /**
+     * Safety net: a disc the server shows in a hand whose grip is open is let go of, whatever went wrong.
+     * (Otherwise it can look held, fly off when released, and then jump back to the hand.)
+     */
+    private void unstick(LocalPlayer player) {
+        for (HandType type : HandType.values()) {
+            InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            PhysicsEntity held = PhysicsEntity.inHand(player, hand);
+            boolean open = held != null && !claimed.contains(type) && !catching.containsKey(type) && !held.isGuessedHeld();
+            if (!open) {
+                stuck.remove(type);
+                continue;
+            }
+            int ticks = stuck.merge(type, 1, Integer::sum);
+            if (ticks == 6) {
+                letGo(player, type, hand, type == HandType.OFFHAND);
+                stuck.put(type, -14);
+            }
+        }
+    }
+
     private static void buzz(HandType hand, int micros) {
         VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(hand, micros);
     }
@@ -406,6 +430,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             return;
         }
         catchArriving(player);
+        unstick(player);
         feel(player);
         for (HandType type : HandType.values()) {
             Deque<Vec3> points = trail.computeIfAbsent(type, key -> new ArrayDeque<>());

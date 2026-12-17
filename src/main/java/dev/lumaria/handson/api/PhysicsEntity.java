@@ -243,6 +243,11 @@ public abstract class PhysicsEntity extends Entity {
         return entityData.get(HOLDER) == player.getId() && entityData.get(HELD_OFFHAND) == offhand;
     }
 
+    /** Client: only this computer's guess that it is held, not yet the server's word. */
+    public boolean isGuessedHeld() {
+        return level().isClientSide && guessHeld > 0;
+    }
+
     public HeldGrip heldGrip() {
         if (level().isClientSide && guessHeld > 0) return guessGrip;
         return new HeldGrip(new Vector3f(entityData.get(HELD_OFFSET)), new Quaternionf(entityData.get(HELD_TURN)));
