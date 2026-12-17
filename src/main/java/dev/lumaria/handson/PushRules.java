@@ -24,6 +24,8 @@ public final class PushRules {
     public static final int SETTLED = 4;
     /** Pressing less than this deep is just touching. */
     public static final double DEADZONE = 0.02;
+    /** On the ground, a wall must be pressed this deep before it pushes you. */
+    private static final double ON_FEET = 0.06;
     /** A surface this flat on top counts as something to push down on. */
     private static final double TOP = 0.7;
 
@@ -37,9 +39,9 @@ public final class PushRules {
      */
     public static double allowed(boolean onGround, Vec3 normal, double depth, double budget) {
         if (budget <= 0 || depth <= DEADZONE) return 0;
-        // With your feet down they do the holding: walking into a wall, or leaning on one, is not a push.
-        // Pressing down on a top surface still lifts you.
-        if (onGround && normal.y < TOP) return 0;
+        // With your feet down, brushing or leaning on a wall is not a push; it takes a real press. Pressing
+        // down on a top surface always lifts you.
+        if (onGround && normal.y < TOP && depth < ON_FEET) return 0;
         return Math.min(depth - DEADZONE, budget) * Math.min(1, budget / TAPER);
     }
 

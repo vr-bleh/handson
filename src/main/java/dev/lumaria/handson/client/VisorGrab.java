@@ -268,6 +268,12 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                                 event.setCanceled(true);
                                 return;
                             }
+                            // Pressed on a wall that gave no hold: the squeeze is not for the menu either.
+                            if (climbing.against(hand)) {
+                                claimed.add(hand);
+                                event.setCanceled(true);
+                                return;
+                            }
                             // Nothing in reach yet, but if something is on its way, wait for it.
                             if (!incoming(player, hand)) return;
                             catching.put(hand, 8);

@@ -48,6 +48,9 @@ final class Climbing {
     private final Map<HandType, Vec3> holds = new EnumMap<>(HandType.class);
     /** How much of the climbing stamina is spent (blocks gained), and how long the hands stay slipped. */
     private double climbed;
+    /** How far the body went up this tick, as it happened: the stamina is spent on that and nothing else. */
+    private double rose;
+    private double lastY = Double.NaN;
     private int slipped;
     private boolean pushing;
 
@@ -92,6 +95,11 @@ final class Climbing {
         return true;
     }
 
+    /** Whether the hand is pressed against something, so its grip is for holding on and not for the menu. */
+    boolean against(HandType type) {
+        return HandCollision.offset(type).length() >= 0.004;
+    }
+
     /** Let go. False if the hand was not holding anything. */
     boolean release(HandType type) {
         if (holds.remove(type) != null) return true;
@@ -114,6 +122,8 @@ final class Climbing {
             setPushing(false);
             return;
         }
+        rose = Double.isNaN(lastY) ? 0 : player.getY() - lastY;
+        lastY = player.getY();
         if (slipped > 0) slipped--;
         slippedNow = slipped > 0;
         gripping = !holds.isEmpty();
@@ -164,7 +174,7 @@ final class Climbing {
         if (gripping > 0) {
             // Pulling yourself up tires the hands; hanging still, held by the arms, rests them.
             // "Still" is loose: a hand pressed into the wall or a shaky controller must not count as moving.
-            climbed = PushRules.climbed(climbed, pull.y, gripping, pull.y < 0.012 && pull.length() < 0.06,
+            climbed = PushRules.climbed(climbed, rose > 0.004 ? rose : 0, gripping, pull.y < 0.012 && pull.length() < 0.06,
                 player.onGround());
             if (PushRules.slips(climbed)) {
                 for (HandType type : HandType.values()) {
@@ -200,7 +210,9 @@ final class Climbing {
     /** Dragged this far along the surface, the hand has slipped. */
     private static final double SLID = 0.6;
     /** Leaving a surface slower than this (blocks a tick), you stop instead of drifting off. */
-    private static final double FLING = 0.12;
+    private static final double FLING = 0.06;
+    /** A shove sends you off this many times as fast as the push itself moved you. */
+    private static final double SHOVE = 1.8;
 
     /**
      * A hand pressed on a surface sticks where it touched, like a palm with grip: push into it and the
@@ -267,6 +279,7 @@ final class Climbing {
         if (pressing == 0) {
             if (fling != null) {
                 // A shove sends you off; easing off just lets go.
+                fling = fling.scale(SHOVE);
                 if (fling.length() > fastest) fling = fling.scale(fastest / fling.length());
                 player.setDeltaMovement(fling.length() > FLING ? fling : new Vec3(0, Math.min(0, player.getDeltaMovement().y), 0));
             }

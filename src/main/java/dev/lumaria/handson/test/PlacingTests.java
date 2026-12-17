@@ -1093,7 +1093,8 @@ public class PlacingTests {
         double full = dev.lumaria.handson.PushRules.BUDGET;
         helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.2, full) > 0.15, "no push off a wall in the air");
         helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.01, full) == 0, "a touch pushed");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(true, wall, 0.3, full) == 0, "walking into a wall pushed you back");
+        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(true, wall, 0.04, full) == 0, "brushing a wall on foot pushed you back");
+        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(true, wall, 0.3, full) > 0.2, "could not push off a wall on foot");
         helper.assertTrue(dev.lumaria.handson.PushRules.allowed(true, top, 0.2, full) > 0.1, "could not push down on a table");
         helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0.1) <= 0.1 + 1.0e-9, "went past the budget");
         helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0) == 0, "pushed with nothing left");

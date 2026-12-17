@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.23.3)
+## Now (0.23.4)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how hard you push off surfaces. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
@@ -12,10 +12,11 @@ Not yet reviewed line by line.
 - **Pushing off:** press a hand into a wall and you are pushed away from it; push down on the top of a block and
   you go up. Only ever away from the surface: dragging a hand along a wall does nothing. Each hand can push
   about 1.6 blocks in all, on any surface, and gets it back after you have stood on something for a moment (or are
-  in water, on a ladder or holding a handle). With your feet down, only pushing down on a top surface counts.
+  in water, on a ladder or holding a handle). With your feet down, a wall must be pressed about 6 cm in to push you; a top surface always lifts you. A shove sends you off
+  at about twice the speed of the push itself. A squeeze with the hand pressed on a wall never opens the menu.
 - **Climbing:** press a hand into a rough surface (stairs, slabs, edges, gaps, corners; not a perfectly smooth full
   wall) and squeeze the grip to hold on. Your body is pulled so the hand stays where it gripped, in every
-  direction, so moving your arm moves you. Pulling yourself up 2 blocks tires your hands and they slip off. Hanging
+  direction, so moving your arm moves you. Pulling yourself up 2 blocks (measured by how far your body actually rises, so resting a hand in a wall costs nothing) tires your hands and they slip off. Hanging
   still by your arms rests them; standing on something restores them fully. Climbing and pushing stop short of a gap
   too low to stand in, instead of forcing you into a crawl.
 - **Stamina bars (for testing):** a small read-out above the hotbar. Top bar: climbing stamina (green free, yellow
