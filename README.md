@@ -4,27 +4,18 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.24.1)
+## Now (0.25.0)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
-  it to open the menu. Speed: walking, and how hard you push off surfaces. Strength: how hard you pull on a
+  it to open the menu. Speed: walking, and how fast climbing pulls you. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
   shoving double every 1.25 points: about a tenth of normal at 1, 16 times normal at 10.
-- **Pushing off:** press a hand into a wall and you are pushed away from it; push down on the top of a block and
-  you go up. Only ever away from the surface: you are pushed out by as far as
-  your hand is pressed in, every tick (as in etho111's original), so dragging a hand along a wall does nothing. Each
-  hand can push about 1.2 blocks in all and gets it back after you have stood on something for a moment (or are in
-  water, on a ladder or holding a handle). A shove carries you off when you let go. After letting go of a hold you
-  cannot push for a moment (longer if your hands slipped), so a push cannot catch a fall. A squeeze with the hand
-  pressed on a wall never opens the menu. Breaking a block does not push you: a hand must have rested on a surface for
-  4 ticks without the attack button down before it pushes, and nothing pushes while you are breaking. A gap or
-  edge only makes a hold if it is within 0.3 of a block of the hand; hands pressed on a wall in the air do not rest.
 - **Climbing:** press a hand into a rough surface (stairs, slabs, edges, gaps, corners; not a perfectly smooth full
   wall) and squeeze the grip to hold on. Your body is pulled so the hand stays where it gripped, in every
   direction, so moving your arm moves you. Pulling yourself up 2 blocks (measured by how far your body actually rises, so resting a hand in a wall costs nothing) tires your hands and they slip off. Hanging
-  still by your arms rests them; standing on something restores them fully. Climbing and pushing stop short of a gap
+  still by your arms rests them; standing on something restores them fully. Climbing stops short of a gap
   too low to stand in, instead of forcing you into a crawl.
-- **Stamina bars (for testing):** a small read-out above the hotbar. Top bar: climbing stamina (green free, yellow
-  gripping, red slipped). Below it: how much push each hand has left, left then right.
+- **Stamina bars (for testing):** a small bar above the hotbar: climbing stamina (green free, yellow
+  gripping, red slipped). 
 - **Ships:** on its own, Hands On knows only the plain world. The add-on
   [Hands On: Aeronautics](https://github.com/vr-bleh/handson-aero) teaches it about Create Aeronautics ships (hanging
   from their handles, shoving them). Other add-ons can do the same through `ShipFrames`.

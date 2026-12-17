@@ -1087,34 +1087,19 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
-    public static void pushingOffOnlyMovesYouAwayAndOnlySoFar(GameTestHelper helper) {
-        double full = dev.lumaria.handson.PushRules.BUDGET;
-        helper.assertTrue(Math.abs(dev.lumaria.handson.PushRules.allowed(0.2, full) - 0.2) < 1.0e-9, "a press did not push by its depth");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(-0.1, full) == 0, "pulled towards the surface");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(0.5, 0.1) <= 0.1 + 1.0e-9, "went past the budget");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(0.5, 0) == 0, "pushed with nothing left");
-        // Stroke after stroke runs dry, so nothing can be climbed by pumping.
-        double left = full, gained = 0;
-        for (int stroke = 0; stroke < 50; stroke++) {
-            double give = dev.lumaria.handson.PushRules.allowed(0.3, left);
-            left -= give;
-            gained += give;
-        }
-        helper.assertTrue(gained <= full + 1.0e-9, "kept pushing: " + gained);
+    public static void climbingStaminaSpendsAndComesBack(GameTestHelper helper) {
         // Climbing: two blocks up and the hands slip; hanging still on both arms wins it back.
         double tired = 0;
-        for (int tick = 0; tick < 100; tick++) tired = dev.lumaria.handson.PushRules.climbed(tired, 0.05, 2, false, false);
-        helper.assertTrue(dev.lumaria.handson.PushRules.slips(tired), "climbed forever");
-        helper.assertTrue(!dev.lumaria.handson.PushRules.slips(1.9), "slipped too early");
+        for (int tick = 0; tick < 100; tick++) tired = dev.lumaria.handson.ClimbRules.climbed(tired, 0.05, 2, false, false);
+        helper.assertTrue(dev.lumaria.handson.ClimbRules.slips(tired), "climbed forever");
+        helper.assertTrue(!dev.lumaria.handson.ClimbRules.slips(1.9), "slipped too early");
         double rested = tired;
-        for (int tick = 0; tick < 200; tick++) rested = dev.lumaria.handson.PushRules.climbed(rested, 0, 2, true, false);
+        for (int tick = 0; tick < 200; tick++) rested = dev.lumaria.handson.ClimbRules.climbed(rested, 0, 2, true, false);
         helper.assertTrue(rested == 0, "hanging still does not rest the hands: " + rested);
-        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, 0, 1, false, false) == 1.0, "rested while moving");
-        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, -0.3, 1, false, false) == 1.0, "going down tired the hands");
-        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, 0, 2, false, true) < 1.0, "feet on the ground do not rest the hands");
-        helper.assertTrue(dev.lumaria.handson.PushRules.climbed(1.0, 0, 0, false, false) < 1.0, "letting go does not rest the hands");
-        helper.assertTrue(dev.lumaria.handson.PushRules.refills(20, false, false, false, false), "standing does not refill");
-        helper.assertTrue(!dev.lumaria.handson.PushRules.refills(0, false, false, false, false) && !dev.lumaria.handson.PushRules.refills(3, false, false, false, false), "refilled in mid-air or by brushing a step");
+        helper.assertTrue(dev.lumaria.handson.ClimbRules.climbed(1.0, 0, 1, false, false) == 1.0, "rested while moving");
+        helper.assertTrue(dev.lumaria.handson.ClimbRules.climbed(1.0, -0.3, 1, false, false) == 1.0, "going down tired the hands");
+        helper.assertTrue(dev.lumaria.handson.ClimbRules.climbed(1.0, 0, 2, false, true) < 1.0, "feet on the ground do not rest the hands");
+        helper.assertTrue(dev.lumaria.handson.ClimbRules.climbed(1.0, 0, 0, false, false) < 1.0, "letting go does not rest the hands");
         helper.succeed();
     }
 
@@ -1132,17 +1117,6 @@ public class PlacingTests {
         helper.setBlock(new BlockPos(2, 3, 3), Blocks.STONE);
         helper.setBlock(new BlockPos(2, 2, 3), Blocks.STONE_STAIRS);
         helper.assertTrue(dev.lumaria.handson.Holds.rough(level, flat, wall), "stairs are a hold");
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void aPushAddsToTheMotionInsteadOfReplacingIt(GameTestHelper helper) {
-        Vec3 falling = new Vec3(0, -0.5, 0);
-        Vec3 away = new Vec3(0.1, 0, 0);
-        Vec3 now = dev.lumaria.handson.PushRules.pushed(falling, away);
-        helper.assertTrue(Math.abs(now.y + 0.5) < 1.0e-9 && Math.abs(now.x - 0.1) < 1.0e-9, "a push held a falling body: " + now);
-        Vec3 already = new Vec3(0.3, 0, 0);
-        helper.assertTrue(dev.lumaria.handson.PushRules.pushed(already, away).equals(already), "a push slowed a body already moving that way");
         helper.succeed();
     }
 }

@@ -10,7 +10,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 
-/** A plain on-screen read-out of climbing stamina and each hand's push, for finding out how they behave. */
+/** A plain on-screen read-out of climbing stamina, for finding out how it behaves. */
 @EventBusSubscriber(modid = HandsOn.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class StaminaBar {
     private static final int WIDE = 60, HIGH = 5;
@@ -26,10 +26,7 @@ public final class StaminaBar {
         int x = graphics.guiWidth() / 2 - WIDE / 2;
         int y = graphics.guiHeight() - 62;
         bar(graphics, x, y, WIDE, Climbing.climbLeft, Climbing.slippedNow ? 0xFFCC3333 : Climbing.gripping ? 0xFFEEBB22 : 0xFF44BB44);
-        bar(graphics, x, y + HIGH + 2, WIDE / 2 - 1, Climbing.pushLeftOff, 0xFF4488DD);
-        bar(graphics, x + WIDE / 2 + 1, y + HIGH + 2, WIDE / 2 - 1, Climbing.pushLeftMain, 0xFF4488DD);
         graphics.drawString(game.font, "climb", x + WIDE + 4, y - 2, 0xFFFFFFFF, true);
-        graphics.drawString(game.font, "push L | R", x + WIDE + 4, y + HIGH + 1, 0xFFFFFFFF, true);
     }
 
     private static void bar(GuiGraphics graphics, int x, int y, int wide, float fill, int colour) {
