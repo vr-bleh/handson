@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.25.0)
+## Now (0.25.1)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how fast climbing pulls you. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
@@ -12,7 +12,10 @@ Not yet reviewed line by line.
 - **Climbing:** press a hand into a rough surface (stairs, slabs, edges, gaps, corners; not a perfectly smooth full
   wall) and squeeze the grip to hold on. Your body is pulled so the hand stays where it gripped, in every
   direction, so moving your arm moves you. Pulling yourself up 2 blocks (measured by how far your body actually rises, so resting a hand in a wall costs nothing) tires your hands and they slip off. Hanging
-  still by your arms rests them; standing on something restores them fully. Climbing stops short of a gap
+  still by your arms rests them; standing on something restores them fully. Which blocks can be held is two tags you can edit with a data pack: `handson:holds` (always, such as cobblestone,
+  bricks, logs, stairs, slabs, walls, fences, ladders and vines) and `handson:slippery` (never, such as ice, glass and
+  polished stone). Any other block can be held only by a gap or edge within 0.3 of a block of the hand, so plain stone
+  walls are smooth and stone with a ledge is not. Climbing stops short of a gap
   too low to stand in, instead of forcing you into a crawl.
 - **Stamina bars (for testing):** a small bar above the hotbar: climbing stamina (green free, yellow
   gripping, red slipped). 

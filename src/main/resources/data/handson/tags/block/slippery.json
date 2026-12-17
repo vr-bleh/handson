@@ -1,0 +1,66 @@
+{
+ "values": [
+  "#minecraft:ice",
+  "#minecraft:impermeable",
+  {
+   "id": "minecraft:smooth_stone",
+   "required": false
+  },
+  {
+   "id": "minecraft:smooth_quartz",
+   "required": false
+  },
+  {
+   "id": "minecraft:smooth_sandstone",
+   "required": false
+  },
+  {
+   "id": "minecraft:smooth_red_sandstone",
+   "required": false
+  },
+  {
+   "id": "minecraft:quartz_block",
+   "required": false
+  },
+  {
+   "id": "minecraft:polished_andesite",
+   "required": false
+  },
+  {
+   "id": "minecraft:polished_diorite",
+   "required": false
+  },
+  {
+   "id": "minecraft:polished_granite",
+   "required": false
+  },
+  {
+   "id": "minecraft:polished_deepslate",
+   "required": false
+  },
+  {
+   "id": "minecraft:polished_blackstone",
+   "required": false
+  },
+  {
+   "id": "minecraft:obsidian",
+   "required": false
+  },
+  {
+   "id": "minecraft:crying_obsidian",
+   "required": false
+  },
+  {
+   "id": "minecraft:glass_pane",
+   "required": false
+  },
+  {
+   "id": "minecraft:white_concrete",
+   "required": false
+  },
+  {
+   "id": "minecraft:black_concrete",
+   "required": false
+  }
+ ]
+}

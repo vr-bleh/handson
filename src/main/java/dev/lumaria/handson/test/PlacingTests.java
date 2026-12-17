@@ -1119,4 +1119,25 @@ public class PlacingTests {
         helper.assertTrue(dev.lumaria.handson.Holds.rough(level, flat, wall), "stairs are a hold");
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void theBlockListsDecideWhatCanBeHeld(GameTestHelper helper) {
+        Vec3 wall = new Vec3(0, 0, -1);
+        net.minecraft.world.level.Level level = helper.getLevel();
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 2.5, 2.99));
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.STONE);
+        helper.assertTrue(!dev.lumaria.handson.Holds.rough(level, at, wall), "plain stone was a hold");
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.COBBLESTONE);
+        helper.assertTrue(dev.lumaria.handson.Holds.rough(level, at, wall), "cobblestone was not a hold");
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.OAK_LOG);
+        helper.assertTrue(dev.lumaria.handson.Holds.rough(level, at, wall), "a log was not a hold");
+        // Slippery wins, even next to a gap.
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.PACKED_ICE);
+        helper.setBlock(new BlockPos(2, 3, 3), Blocks.AIR);
+        Vec3 nearGap = helper.absoluteVec(new Vec3(2.5, 2.9, 2.99));
+        helper.assertTrue(!dev.lumaria.handson.Holds.rough(level, nearGap, wall), "ice was a hold");
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.POLISHED_ANDESITE);
+        helper.assertTrue(!dev.lumaria.handson.Holds.rough(level, nearGap, wall), "polished stone was a hold");
+        helper.succeed();
+    }
 }

@@ -1,0 +1,82 @@
+{
+ "values": [
+  "#minecraft:stairs",
+  "#minecraft:slabs",
+  "#minecraft:walls",
+  "#minecraft:fences",
+  "#minecraft:climbable",
+  "#minecraft:logs",
+  {
+   "id": "minecraft:chain",
+   "required": false
+  },
+  {
+   "id": "minecraft:iron_bars",
+   "required": false
+  },
+  {
+   "id": "minecraft:cobblestone",
+   "required": false
+  },
+  {
+   "id": "minecraft:mossy_cobblestone",
+   "required": false
+  },
+  {
+   "id": "minecraft:stone_bricks",
+   "required": false
+  },
+  {
+   "id": "minecraft:mossy_stone_bricks",
+   "required": false
+  },
+  {
+   "id": "minecraft:cracked_stone_bricks",
+   "required": false
+  },
+  {
+   "id": "minecraft:bricks",
+   "required": false
+  },
+  {
+   "id": "minecraft:deepslate_bricks",
+   "required": false
+  },
+  {
+   "id": "minecraft:cobbled_deepslate",
+   "required": false
+  },
+  {
+   "id": "minecraft:nether_bricks",
+   "required": false
+  },
+  {
+   "id": "minecraft:dripstone_block",
+   "required": false
+  },
+  {
+   "id": "minecraft:pointed_dripstone",
+   "required": false
+  },
+  {
+   "id": "minecraft:netherrack",
+   "required": false
+  },
+  {
+   "id": "minecraft:end_stone",
+   "required": false
+  },
+  {
+   "id": "minecraft:honey_block",
+   "required": false
+  },
+  {
+   "id": "minecraft:scaffolding",
+   "required": false
+  },
+  {
+   "id": "minecraft:bookshelf",
+   "required": false
+  }
+ ]
+}
