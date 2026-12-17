@@ -9,7 +9,13 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class PushRules {
     /** How far, in blocks, one hand can push you in total before you next stand on something. */
-    public static final double BUDGET = 0.9;
+    public static final double BUDGET = 1.6;
+    /** The same on a perfectly smooth wall: enough to shove off it, not to climb it. */
+    public static final double SMOOTH = 0.25;
+    /** Over the last of the budget the push eases off instead of stopping short. */
+    private static final double TAPER = 0.3;
+    /** Ticks of standing on something before it counts as standing: brushing steps does not refill. */
+    public static final int SETTLED = 8;
     /** Pressing less than this deep is just touching. */
     public static final double DEADZONE = 0.02;
     /** A surface this flat on top counts as something to push down on. */
@@ -28,11 +34,16 @@ public final class PushRules {
         // With your feet down they do the holding: walking into a wall, or leaning on one, is not a push.
         // Pressing down on a top surface still lifts you.
         if (onGround && normal.y < TOP) return 0;
-        return Math.min(depth - DEADZONE, budget);
+        return Math.min(depth - DEADZONE, budget) * Math.min(1, budget / TAPER);
+    }
+
+    /** What a hand may push in all from a surface. */
+    public static double budgetFor(boolean rough) {
+        return rough ? BUDGET : SMOOTH;
     }
 
     /** Whether the budget starts again: when there is something solid to stand or hang on, or water. */
-    public static boolean refills(boolean standing, boolean inWater, boolean onLadder, boolean holdingHandle, boolean flying) {
-        return standing || inWater || onLadder || holdingHandle || flying;
+    public static boolean refills(int standingTicks, boolean inWater, boolean onLadder, boolean holdingHandle, boolean flying) {
+        return standingTicks >= SETTLED || inWater || onLadder || holdingHandle || flying;
     }
 }

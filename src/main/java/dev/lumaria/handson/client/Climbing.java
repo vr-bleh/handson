@@ -1,6 +1,7 @@
 package dev.lumaria.handson.client;
 
 import dev.lumaria.handson.Hold;
+import dev.lumaria.handson.Holds;
 import dev.lumaria.handson.PushRules;
 import dev.lumaria.handson.Ships;
 import dev.lumaria.handson.Stats;
@@ -122,9 +123,12 @@ final class Climbing {
         final Vec3 at, normal;
         final java.util.ArrayDeque<Vec3> recent = new java.util.ArrayDeque<>();
 
-        Contact(Vec3 at, Vec3 normal) {
+        final boolean rough;
+
+        Contact(Vec3 at, Vec3 normal, boolean rough) {
             this.at = at;
             this.normal = normal;
+            this.rough = rough;
         }
     }
 
@@ -142,12 +146,15 @@ final class Climbing {
      * afterwards unless the hand came away with a real shove.
      */
     /** What is left of each hand's push; a hand not listed has all of it. */
-    private final Map<HandType, Double> budget = new EnumMap<>(HandType.class);
+    private final Map<HandType, Double> spent = new EnumMap<>(HandType.class);
+    /** How long they have been on the ground, so a brush against a step does not count as standing. */
+    private int standing;
 
     private void pushOff(LocalPlayer player) {
-        if (PushRules.refills(player.onGround(), player.isInWater(), player.onClimbable(), !anchors.isEmpty(),
+        standing = player.onGround() ? standing + 1 : 0;
+        if (PushRules.refills(standing, player.isInWater(), player.onClimbable(), !anchors.isEmpty(),
                 player.getAbilities().flying)) {
-            budget.clear();
+            spent.clear();
         }
         var vr = VisorAPI.client().getVRLocalPlayer();
         var drawn = vr.getPoseData(PlayerPoseType.RENDER);
@@ -170,7 +177,8 @@ final class Climbing {
                 Vec3 touching = drawn.getHand(type).getPositionVec3().add(back);
                 // Only while it is against something, not while it is catching up after being held back.
                 if (Surfaces.touch(player.level(), touching, 0.075 + 0.02) == null) continue;
-                contact = new Contact(touching, back.normalize());
+                contact = new Contact(touching, back.normalize(),
+                    Holds.rough(player.level(), touching, back.normalize()));
                 contacts.put(type, contact);
             }
             Vec3 need = contact.at.subtract(controller);
@@ -183,10 +191,10 @@ final class Climbing {
             }
             // Only ever pushed away from the surface, never along it: dragging a hand over a wall must not move
             // you, or a wall can be climbed by alternating strokes. And only so far in all, until you stand again.
-            double give = PushRules.allowed(player.onGround(), contact.normal, depth,
-                budget.getOrDefault(type, PushRules.BUDGET));
+            double left = PushRules.budgetFor(contact.rough) - spent.getOrDefault(type, 0.0);
+            double give = PushRules.allowed(player.onGround(), contact.normal, depth, left);
             if (give <= 0) continue;
-            budget.merge(type, PushRules.BUDGET - give, (was, spent) -> was - give);
+            spent.merge(type, give, Double::sum);
             Vec3 move = contact.normal.scale(give);
             contact.recent.addLast(move);
             if (contact.recent.size() > 3) contact.recent.removeFirst();

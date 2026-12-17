@@ -1105,8 +1105,26 @@ public class PlacingTests {
             gained += give;
         }
         helper.assertTrue(gained <= full + 1.0e-9, "kept pushing: " + gained);
-        helper.assertTrue(dev.lumaria.handson.PushRules.refills(true, false, false, false, false), "standing does not refill");
-        helper.assertTrue(!dev.lumaria.handson.PushRules.refills(false, false, false, false, false), "refilled in mid-air");
+        // It eases off at the end rather than stopping short.
+        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0.05) < dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0.3) / 2, "no taper");
+        helper.assertTrue(dev.lumaria.handson.PushRules.budgetFor(false) < 0.5 && dev.lumaria.handson.PushRules.budgetFor(true) > 1, "smooth walls climbable");
+        helper.assertTrue(dev.lumaria.handson.PushRules.refills(20, false, false, false, false), "standing does not refill");
+        helper.assertTrue(!dev.lumaria.handson.PushRules.refills(0, false, false, false, false) && !dev.lumaria.handson.PushRules.refills(3, false, false, false, false), "refilled in mid-air or by brushing a step");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSmoothWallHasNothingToHoldButEdgesAndStairsDo(GameTestHelper helper) {
+        for (int x = 0; x < 5; x++) for (int y = 1; y < 5; y++) helper.setBlock(new BlockPos(x, y, 3), Blocks.STONE);
+        Vec3 wall = new Vec3(0, 0, -1);
+        net.minecraft.world.level.Level level = helper.getLevel();
+        Vec3 flat = helper.absoluteVec(new Vec3(2.5, 2.5, 2.99));
+        helper.assertTrue(!dev.lumaria.handson.Holds.rough(level, flat, wall), "a flat wall counted as rough");
+        helper.setBlock(new BlockPos(2, 3, 3), Blocks.AIR);
+        helper.assertTrue(dev.lumaria.handson.Holds.rough(level, flat, wall), "a gap beside the hand is a hold");
+        helper.setBlock(new BlockPos(2, 3, 3), Blocks.STONE);
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.STONE_STAIRS);
+        helper.assertTrue(dev.lumaria.handson.Holds.rough(level, flat, wall), "stairs are a hold");
         helper.succeed();
     }
 }
