@@ -13,11 +13,11 @@ public final class PushRules {
     /** How far up the hands can pull you on holds before they slip, until you rest. */
     public static final double CLIMB = 2.0;
     /** Rest regained per tick, per hand holding on, while hanging still. */
-    public static final double REST = 0.03;
+    public static final double REST = 0.1;
     /** Rest regained per tick with your feet on something, held on or not. */
-    public static final double FEET = 0.08;
+    public static final double FEET = 0.3;
     /** Rest regained per tick with the hands free in the air. */
-    public static final double FREE = 0.01;
+    public static final double FREE = 0.04;
     /** Over the last of the budget the push eases off instead of stopping short. */
     private static final double TAPER = 0.3;
     /** Ticks of standing on something before it counts as standing: brushing steps does not refill. */

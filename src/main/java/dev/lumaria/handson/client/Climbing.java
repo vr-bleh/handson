@@ -48,6 +48,12 @@ final class Climbing {
     private final Map<HandType, Vec3> holds = new EnumMap<>(HandType.class);
     /** How much of the climbing stamina is spent (blocks gained), and how long the hands stay slipped. */
     private double climbed;
+    /** Ticks after letting go of a hold in which pushing off is not allowed, so a push cannot catch a fall. */
+    private int pushLock;
+    /** Where each hand was last tick, relative to the body, to know how fast it is moving into a surface. */
+    private final Map<HandType, Vec3> lastRel = new EnumMap<>(HandType.class);
+    /** How much faster than the arm itself the body is shoved along. */
+    private static final double PUSH_GAIN = 2.0;
     /** How far the body went up this tick, as it happened: the stamina is spent on that and nothing else. */
     private double rose;
     private double lastY = Double.NaN;
@@ -102,7 +108,10 @@ final class Climbing {
 
     /** Let go. False if the hand was not holding anything. */
     boolean release(HandType type) {
-        if (holds.remove(type) != null) return true;
+        if (holds.remove(type) != null) {
+            pushLock = Math.max(pushLock, 12);
+            return true;
+        }
         if (anchors.remove(type) == null) return false;
         PacketDistributor.sendToServer(new Hold(type == HandType.OFFHAND ? 1 : 0, false, Optional.empty()));
         return true;
@@ -184,6 +193,7 @@ final class Climbing {
                     }
                 }
                 slipped = 30;
+                pushLock = 30;
                 return;
             }
         }
@@ -226,6 +236,13 @@ final class Climbing {
 
     private void pushOff(LocalPlayer player) {
         standing = player.onGround() ? standing + 1 : 0;
+        if (pushLock > 0) {
+            pushLock--;
+            contacts.clear();
+            lastRel.clear();
+            setPushing(false);
+            return;
+        }
         if (PushRules.refills(standing, player.isInWater(), player.onClimbable(), !anchors.isEmpty(),
                 player.getAbilities().flying)) {
             spent.clear();
@@ -255,11 +272,16 @@ final class Climbing {
                 contacts.put(type, contact);
             }
             Vec3 need = contact.at.subtract(controller);
-            double depth = need.dot(contact.normal);
-            Vec3 along = need.subtract(contact.normal.scale(depth));
-            if (depth < -LIFTED || along.length() > SLID) {
+            // Pressing is more than how far in the hand is: it is how fast the arm drives into the surface.
+            Vec3 rel = controller.subtract(player.position());
+            Vec3 before = lastRel.put(type, rel);
+            double driving = before == null ? 0 : Math.max(0, -rel.subtract(before).dot(contact.normal));
+            double depth = Math.max(need.dot(contact.normal), driving > 0.002 ? driving * PUSH_GAIN + PushRules.DEADZONE : 0);
+            Vec3 along = need.subtract(contact.normal.scale(need.dot(contact.normal)));
+            if (need.dot(contact.normal) < -LIFTED || along.length() > SLID) {
+                lastRel.remove(type);
                 contacts.remove(type);
-                if (depth < -LIFTED) fling = average(contact.recent);
+                if (need.dot(contact.normal) < -LIFTED) fling = average(contact.recent);
                 continue;
             }
             // Only ever pushed away from the surface, never along it: dragging a hand over a wall must not move
