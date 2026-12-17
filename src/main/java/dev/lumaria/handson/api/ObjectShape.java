@@ -29,7 +29,7 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
     public enum Kind { DISC, TOOL, BLOCK, SMALL, BOOK }
 
     /** A book object is this much of the size of a book in a shelf (those are 4 by 6 by 6 sixteenths of a block, which is big in the hand). */
-    public static final float BOOK_SCALE = 0.5f;
+    public static final float BOOK_SCALE = 0.65f;
 
     public static final ObjectShape DISC = new ObjectShape(Kind.DISC, HandsOn.DISC_SIZE, HandsOn.DISC_SIZE * 15 / 32.0,
         HandsOn.DISC_SIZE * 10 / 32.0, HandsOn.DISC_SIZE * 0.04, 1f / 32f);

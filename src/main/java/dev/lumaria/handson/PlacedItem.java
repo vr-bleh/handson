@@ -171,72 +171,6 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         entityData.set(VISOR_GRIP, visor);
     }
 
-    /*
-     * Server. A book being pulled out of a chiseled bookshelf: held, but kept in its slot's line (out along the way the
-     * shelf faces, never sideways) until it is clear, then it is simply held where it is.
-     */
-    private BlockPos shelf;
-    private int shelfSlot;
-    private Vec3 pullFrom = Vec3.ZERO, pullOut = Vec3.ZERO, pullHand = Vec3.ZERO;
-    private final Quaternionf pullTurn = new Quaternionf();
-    /** How far out it has to come, along the slot, to be clear of the shelf: the book's depth and then some. */
-    private static final double CLEAR = 0.3;
-
-    /** Start pulling a book out of a slot with the hand that holds it. */
-    public void beginPull(BlockPos shelfPos, int slot, net.minecraft.core.Direction facing, Vec3 from, Vec3 handAt) {
-        shelf = shelfPos;
-        shelfSlot = slot;
-        // The book is the one of the six that sits in that slot.
-        setBookType(slot);
-        pullFrom = from;
-        pullOut = new Vec3(facing.getStepX(), facing.getStepY(), facing.getStepZ());
-        pullHand = handAt;
-        // The flat face of the book looks out of the shelf.
-        pullTurn.set(new Quaternionf().rotationY((float) Math.atan2(facing.getStepX(), facing.getStepZ())));
-        entityData.set(GUIDED, true);
-        setPos(from);
-        setOrientation(new Quaternionf(pullTurn));
-    }
-
-    private void pullGuide(ServerPlayer player) {
-        if (!level().getBlockState(shelf).is(Blocks.CHISELED_BOOKSHELF)) {
-            // The shelf is gone: the book comes loose in the hand.
-            endPull(player);
-            return;
-        }
-        InteractionHand hand = isHeldBy(player, InteractionHand.OFF_HAND) ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        double out = Hands.tracked(player, hand).subtract(pullHand).dot(pullOut);
-        if (out >= CLEAR) {
-            endPull(player);
-            return;
-        }
-        setPos(pullFrom.add(pullOut.scale(Math.max(0, out))));
-        setOrientation(new Quaternionf(pullTurn));
-        setDeltaMovement(Vec3.ZERO);
-    }
-
-    /** Clear of the shelf, or the shelf is gone: from here it is held where it is. */
-    private void endPull(ServerPlayer player) {
-        shelf = null;
-        entityData.set(GUIDED, false);
-        regrip(player);
-    }
-
-    /** Let go before it is clear: it goes back into its slot, if that is still free. */
-    private void putBackInShelf() {
-        BlockPos at = shelf;
-        shelf = null;
-        entityData.set(GUIDED, false);
-        if (level().getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity box
-            && box.getItem(shelfSlot).isEmpty()) {
-            box.setItem(shelfSlot, getItem().copy());
-            level().playSound(null, at, SoundEvents.CHISELED_BOOKSHELF_INSERT, net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f);
-            discard();
-        } else {
-            wake();
-        }
-    }
-
     /** Where a pulled one is taken once it arrives: how Visor would have it, if the player said. */
     private HeldGrip pullGrip;
 
@@ -302,10 +236,6 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     /** Held over an empty slot it lines up, and goes down only as far as the hand pushes. */
     @Override
     protected void guide(ServerPlayer player) {
-        if (shelf != null) {
-            pullGuide(player);
-            return;
-        }
         InteractionHand hand = isHeldBy(player, InteractionHand.OFF_HAND)
             ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         // The real controller: the drawn hand stops on top of the jukebox, the push carries on.
@@ -369,10 +299,6 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     @Override
     public void release() {
         super.release();
-        if (shelf != null) {
-            putBackInShelf();
-            return;
-        }
         if (entityData.get(GUIDED)) {
             entityData.set(GUIDED, false);
             entityData.set(SLOTTED, true);

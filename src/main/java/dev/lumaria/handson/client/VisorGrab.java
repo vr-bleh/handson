@@ -278,9 +278,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                     } else if (topGrip(player, hand, offhand) instanceof Grip fromTop) {
                         // A lectern's book or what is in a decorated pot.
                         send(fromTop);
-                    } else if (shelfGrip(player, hand, offhand) instanceof Grip fromShelf) {
-                        // A book in a chiseled bookshelf, the same.
-                        send(fromShelf);
+
                     } else {
                         Vec3 box = recordAt(player, hand);
                         if (box == null) {
@@ -355,24 +353,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         VisorFrame.Frame way = lectern ? visorWay(player, type, new ItemStack(net.minecraft.world.item.Items.BOOK)) : null;
         if (way == null) return new Grip(offhand, Grip.FROM_TOP);
         return new Grip(offhand, Grip.FROM_TOP, new Vector3f(), new Vector3f(), Optional.of(new Vec3(way.offset())),
-            way.turn(), way.scale(), true);
-    }
-
-    /** A grab of the book in the shelf slot the hand is at, or null if there is none. */
-    private static Grip shelfGrip(LocalPlayer player, HandType type, boolean offhand) {
-        var local = VisorAPI.client().getVRLocalPlayer();
-        if (local == null || local.getPoseData() == null) return null;
-        Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
-        var where = dev.lumaria.handson.Sockets.shelfSlotAt(player.level(), hand);
-        if (where == null) return null;
-        // This computer is not told what the shelf holds, only which slots are full (that is all the game draws).
-        var state = player.level().getBlockState(where.pos());
-        if (!state.getValue(net.minecraft.world.level.block.ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES.get(where.slot()))) {
-            return null;
-        }
-        VisorFrame.Frame way = visorWay(player, type, new ItemStack(net.minecraft.world.item.Items.BOOK));
-        if (way == null) return new Grip(offhand, Grip.FROM_SHELF);
-        return new Grip(offhand, Grip.FROM_SHELF, new Vector3f(), new Vector3f(), Optional.of(new Vec3(way.offset())),
             way.turn(), way.scale(), true);
     }
 

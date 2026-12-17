@@ -41,8 +41,6 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     public static final int FROM_JUKEBOX = -5;
     /** Bring the held object into the hand as the real item, to use it. */
     public static final int PUT_IN_HAND = -6;
-    /** A free hand at a book in a chiseled bookshelf takes it out. */
-    public static final int FROM_SHELF = -7;
     /** A free hand over a lectern's book or a decorated pot takes one out. */
     public static final int FROM_TOP = -8;
 
@@ -126,10 +124,6 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             Sockets.outOfTop(player, hand, described(), size, visorGrip);
             return;
         }
-        if (target == FROM_SHELF) {
-            Sockets.outOfShelf(player, hand, described(), size, visorGrip);
-            return;
-        }
         if (target == FROM_JUKEBOX) {
             fromJukebox(player, hand);
             return;
@@ -171,8 +165,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
                 facing = new Quaternionf(turn).normalize();
             }
             // Let go next to an empty item frame: it goes in.
-            if (thing instanceof PlacedItem object && (Sockets.intoFrame(player, object) || Sockets.intoShelf(player, object)
-                || Sockets.intoTop(player, object))) return;
+            if (thing instanceof PlacedItem object && (Sockets.intoFrame(player, object) || Sockets.intoTop(player, object))) return;
             fling(player, thing, facing);
             // Their game showed it leaving the hand and carries on from there.
             if (seen(player)) thing.own(player);

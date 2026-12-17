@@ -58,41 +58,6 @@ public final class Sockets {
         return true;
     }
 
-    /** A slot of a chiseled bookshelf: which shelf and which of its six places. */
-    public record ShelfSlot(BlockPos pos, int slot) {}
-
-    /**
-     * The slot of a chiseled bookshelf that a point is just in front of, if any. The slots are the same as the game's: two
-     * rows of three on the front, each a section of the width. Works the same on both sides.
-     */
-    public static ShelfSlot shelfSlotAt(Level level, Vec3 at) {
-        BlockPos base = BlockPos.containing(at);
-        ShelfSlot best = null;
-        double bestAhead = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.betweenClosed(base.offset(-1, -1, -1), base.offset(1, 1, 1))) {
-            BlockState state = level.getBlockState(pos);
-            if (!state.is(Blocks.CHISELED_BOOKSHELF)) continue;
-            var facing = state.getValue(HorizontalDirectionalBlock.FACING);
-            double px = at.x - pos.getX(), py = at.y - pos.getY(), pz = at.z - pos.getZ();
-            double ahead = (px - 0.5) * facing.getStepX() + (pz - 0.5) * facing.getStepZ() - 0.5;
-            if (ahead < -0.4 || ahead > 0.3) continue;
-            double x = switch (facing) {
-                case NORTH -> 1 - px;
-                case SOUTH -> px;
-                case WEST -> pz;
-                case EAST -> 1 - pz;
-                default -> -1;
-            };
-            if (x < 0 || x > 1 || py < 0 || py > 1) continue;
-            int slot = (py >= 0.5 ? 0 : 3) + (x < 0.375 ? 0 : x < 0.6875 ? 1 : 2);
-            if (Math.abs(ahead) < bestAhead) {
-                bestAhead = Math.abs(ahead);
-                best = new ShelfSlot(pos.immutable(), slot);
-            }
-        }
-        return best;
-    }
-
     /**
      * How far into a chiseled bookshelf's recesses a point is (in blocks, 0 at the front), if it is in one; else -1. The
      * recesses are six sixteenths deep and between the posts, as the shelf model has them.
@@ -124,68 +89,6 @@ public final class Sockets {
             if (object.shape().kind() == ObjectShape.Kind.BOOK && pos.equals(shelfAround(level, object.position()))) count++;
         }
         return count;
-    }
-
-    /** Let go of a book in front of a free slot of a chiseled bookshelf and it goes in. True if it did. */
-    public static boolean intoShelf(ServerPlayer player, PlacedItem object) {
-        ItemStack stack = object.getItem();
-        if (stack.isEmpty() || stack.getCount() != 1 || object.isRemoved() || !stack.is(ItemTags.BOOKSHELF_BOOKS)) return false;
-        // Let go well inside a recess, it is not a slot: it stays there as an object and rests on the board.
-        if (depthInShelf(object.level(), object.position()) > 0.12) return false;
-        ShelfSlot where = shelfSlotAt(object.level(), object.position());
-        if (where == null || !(object.level().getBlockEntity(where.pos()) instanceof ChiseledBookShelfBlockEntity shelf)
-            || !shelf.getItem(where.slot()).isEmpty()) {
-            return false;
-        }
-        shelf.setItem(where.slot(), stack.copy());
-        object.level().playSound(null, where.pos(), stack.is(Items.ENCHANTED_BOOK)
-            ? SoundEvents.CHISELED_BOOKSHELF_INSERT_ENCHANTED : SoundEvents.CHISELED_BOOKSHELF_INSERT,
-            net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f);
-        object.discard();
-        return true;
-    }
-
-    /** A free hand at a book in a chiseled bookshelf takes it out as an object. True if it did. */
-    public static boolean outOfShelf(ServerPlayer player, InteractionHand hand, HeldGrip grip, float size, boolean visorGrip) {
-        if (!player.getItemInHand(hand).isEmpty() || dev.lumaria.handson.api.PhysicsEntity.inHand(player, hand) != null) return false;
-        Vec3 at = Hands.position(player, hand);
-        ShelfSlot where = shelfSlotAt(player.level(), at);
-        if (where == null || !(player.level().getBlockEntity(where.pos()) instanceof ChiseledBookShelfBlockEntity shelf)) return false;
-        ItemStack inside = shelf.getItem(where.slot());
-        if (inside.isEmpty() || !HandsOn.canBeObject(inside)) return false;
-        ItemStack taken = shelf.removeItem(where.slot(), 1);
-        if (taken.isEmpty()) return false;
-        player.level().playSound(null, where.pos(), taken.is(Items.ENCHANTED_BOOK)
-            ? SoundEvents.CHISELED_BOOKSHELF_PICKUP_ENCHANTED : SoundEvents.CHISELED_BOOKSHELF_PICKUP,
-            net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f);
-        HeldGrip held = HeldGrip.byTheRim(ObjectShape.of(taken));
-        var facing = player.level().getBlockState(where.pos()).getValue(HorizontalDirectionalBlock.FACING);
-        // The book is still in its slot and slides out along it as the hand pulls; clear of the shelf it is just held.
-        HandsOn.place(player, taken, at, placed -> {
-            if (size > 0) placed.setVisorSize(size);
-            placed.setAtVisorGrip(false);
-            placed.hold(player, hand, held);
-            placed.beginPull(where.pos(), where.slot(), facing, bookCentre(where.pos(), where.slot(), facing),
-                Hands.tracked(player, hand));
-        });
-        return true;
-    }
-
-    /** Where the middle of a book in a slot is: in the slot, a little behind the front, as the 3D shelf models have them. */
-    public static Vec3 bookCentre(BlockPos pos, int slot, net.minecraft.core.Direction facing) {
-        // Seen from the front, left to right; the slot's row is the top (0 to 2) or the bottom (3 to 5).
-        double across = new double[] {0.1875, 0.5, 0.8125}[slot % 3];
-        // Each book stands on the board of its row: the top row on y = 9, the bottom row on y = 1 (sixteenths), and the
-        // books are 2.5 or 3 high at the size of a book object, so their middles are half that above the board.
-        double[] height = {2.5, 3, 3, 3, 2.5, 3};
-        double up = ((slot < 3 ? 9 : 1) + height[slot] / 2) / 16.0;
-        double in = 0.1875;
-        return switch (facing) {
-            case NORTH -> new Vec3(pos.getX() + 1 - across, pos.getY() + up, pos.getZ() + in);
-            case SOUTH -> new Vec3(pos.getX() + across, pos.getY() + up, pos.getZ() + 1 - in);
-            case WEST -> new Vec3(pos.getX() + in, pos.getY() + up, pos.getZ() + across);
-            default -> new Vec3(pos.getX() + 1 - in, pos.getY() + up, pos.getZ() + 1 - across);
-        };
     }
 
     /**

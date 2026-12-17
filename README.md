@@ -4,7 +4,11 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.41.0)
+## Now (0.42.0)
+- **No more slotting:** books are never put into or pulled out of a shelf slot by hand (that part, and the slide along the slot,
+  is gone). A book is always a physical object: put it into a recess and it rests on the board and counts towards the
+  shelf's signal; take it by grabbing it like any object. The game's own way (right-click, hoppers) still fills the six
+  slots, and those books are drawn with the same models. Books are 65% of a shelf book (up from 50%).
 - **Books rest in the shelf, and count:** a chiseled bookshelf is hollow for loose objects and hands now (boards, posts, a back,
   six-deep recesses), so a book put deep into a recess lies on the board. Let go near the front and it goes into the slot as
   before. Each book object at rest in a recess adds one to the shelf's comparator signal (the game's own value plus the resting

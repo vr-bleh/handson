@@ -1470,25 +1470,7 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
-    public static void theShelfSlotsAreTheGamesOwn(GameTestHelper helper) {
-        BlockPos at = shelfNear(helper);
-        double[][] cases = {{0.8, 0.75, 2}, {0.5, 0.75, 1}, {0.2, 0.75, 0}, {0.8, 0.25, 5}, {0.5, 0.25, 4}, {0.2, 0.25, 3}};
-        for (double[] c : cases) {
-            // In front of a north-facing shelf, the left of the face as seen is the east side: x counts from the east.
-            Vec3 point = new Vec3(at.getX() + 1 - c[0], at.getY() + c[1], at.getZ() - 0.1);
-            var slot = dev.lumaria.handson.Sockets.shelfSlotAt(helper.getLevel(), point);
-            helper.assertTrue(slot != null && slot.slot() == (int) c[2], "wrong slot " + (slot == null ? "none" : slot.slot())
-                + " for " + c[0] + "," + c[1]);
-        }
-        helper.assertTrue(dev.lumaria.handson.Sockets.shelfSlotAt(helper.getLevel(), new Vec3(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 2)) == null,
-            "a slot found far from the shelf");
-        helper.assertTrue(dev.lumaria.handson.Sockets.shelfSlotAt(helper.getLevel(), new Vec3(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 1.2)) == null,
-            "a slot found behind the shelf");
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void aBookLetGoInFrontOfAShelfGoesIn(GameTestHelper helper) {
+    public static void aBookLetGoAtAShelfIsNotSlottedAnyMore(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
         BlockPos at = shelfNear(helper);
         PlacedItem placed = spawn(helper);
@@ -1497,85 +1479,10 @@ public class PlacingTests {
         placed.setPos(hand.x, hand.y, hand.z);
         new Grip(false, placed.getId()).apply(player);
         Vec3 front = new Vec3(at.getX() + 0.2, at.getY() + 0.75, at.getZ() - 0.1);
-        player.moveTo(front.x, front.y - player.getEyeHeight() + 0.3, front.z - 0.7, 0f, 0f);
         new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(front), new Quaternionf()).apply(player);
         var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
-        helper.assertTrue(shelf.getItem(2).is(Items.BOOK), "the shelf did not take the book in slot 2");
-        helper.assertTrue(placed.isRemoved(), "the object is still there");
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void aNonBookIsNotTakenByAShelf(GameTestHelper helper) {
-        ServerPlayer player = player(helper, false);
-        BlockPos at = shelfNear(helper);
-        PlacedItem placed = spawn(helper);
-        placed.setItem(new ItemStack(Items.IRON_SWORD));
-        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
-        placed.setPos(hand.x, hand.y, hand.z);
-        new Grip(false, placed.getId()).apply(player);
-        Vec3 front = new Vec3(at.getX() + 0.2, at.getY() + 0.75, at.getZ() - 0.1);
-        new Grip(false, Grip.LET_GO, new Vector3f(), new Vector3f(), Optional.of(front), new Quaternionf()).apply(player);
-        var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
-        helper.assertTrue(shelf.isEmpty() && !placed.isRemoved(), "a sword went into a bookshelf");
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void aBookPulledFromAShelfSlidesOutAlongItsSlotThenIsHeld(GameTestHelper helper) {
-        ServerPlayer player = player(helper, false);
-        BlockPos at = shelfNear(helper);
-        var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
-        shelf.setItem(2, new ItemStack(Items.BOOK));
-        // Stand so the hand (a little ahead of the eyes, and lower) is right in front of that slot.
-        Vec3 want = new Vec3(at.getX() + 0.2, at.getY() + 0.75, at.getZ() - 0.1);
-        player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.6, 0f, 0f);
-        new Grip(false, Grip.FROM_SHELF).apply(player);
-        PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
-        helper.assertTrue(held instanceof PlacedItem object && object.getItem().is(Items.BOOK), "no book taken");
-        helper.assertTrue(shelf.getItem(2).isEmpty(), "the shelf still has it");
-        helper.assertTrue(held.isGuided(), "not steered along the slot");
-        Vec3 inSlot = dev.lumaria.handson.Sockets.bookCentre(at, 2, net.minecraft.core.Direction.NORTH);
-        helper.assertTrue(held.position().distanceTo(inSlot) < 0.01, "not in the slot to begin with");
-        // Pull the hand back out of the shelf a little: the book follows along the slot, straight.
-        helper.runAfterDelay(2, () -> player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.8, 0f, 0f));
-        helper.runAfterDelay(5, () -> {
-            helper.assertTrue(held.isGuided(), "freed too early");
-            helper.assertTrue(Math.abs(held.getX() - inSlot.x) < 0.01 && Math.abs(held.getY() - inSlot.y) < 0.01,
-                "it left the line of the slot");
-            helper.assertTrue(held.getZ() < inSlot.z - 0.1 && held.getZ() > inSlot.z - 0.3, "it did not follow: " + (held.getZ() - inSlot.z));
-            // Pull it right out: it is held where it is.
-            player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 1.3, 0f, 0f);
-        });
-        helper.runAfterDelay(9, () -> {
-            helper.assertTrue(!held.isGuided() && held.isHeldBy(player, InteractionHand.MAIN_HAND), "not held freely once clear");
-            helper.assertTrue(held.getZ() < at.getZ() - 0.1, "still inside the shelf");
-            helper.succeed();
-        });
-    }
-
-    @GameTest(template = "empty")
-    public static void aBookPulledFromASlotIsThatSlotsKindOfBook(GameTestHelper helper) {
-        // The six books of a shelf: the first and fifth are the short ones.
-        double[] heights = {5, 6, 6, 6, 5, 6};
-        double[][] where = {{0.8, 0.75}, {0.5, 0.75}, {0.2, 0.75}, {0.8, 0.25}, {0.5, 0.25}, {0.2, 0.25}};
-        ServerPlayer player = player(helper, false);
-        BlockPos at = shelfNear(helper);
-        var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
-        for (int slot = 0; slot < 6; slot++) {
-            shelf.setItem(slot, new ItemStack(Items.BOOK));
-            Vec3 want = new Vec3(at.getX() + where[slot][0], at.getY() + where[slot][1], at.getZ() - 0.1);
-            player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.6, 0f, 0f);
-            new Grip(false, Grip.FROM_SHELF).apply(player);
-            PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
-            helper.assertTrue(held instanceof PlacedItem, "nothing taken from slot " + slot);
-            PlacedItem book = (PlacedItem) held;
-            helper.assertTrue(book.bookType() == slot, "slot " + slot + " gave type " + book.bookType());
-            helper.assertTrue(Math.abs(book.shape().halfHeight() - heights[slot] / 64.0) < 1e-9,
-                "slot " + slot + " gave a book " + book.shape().halfHeight() * 64 + " high");
-            new Grip(false, Grip.LET_GO).apply(player);
-            helper.assertTrue(shelf.getItem(slot).is(Items.BOOK), "the book did not go back into slot " + slot);
-        }
+        helper.assertTrue(shelf.isEmpty(), "the book was slotted");
+        helper.assertTrue(!placed.isRemoved(), "the book is gone");
         helper.succeed();
     }
 
@@ -1606,27 +1513,6 @@ public class PlacingTests {
                 helper.assertTrue(level.getBlockState(at).getAnalogOutputSignal(level, at) == 1, "the signal did not drop");
                 helper.succeed();
             });
-        });
-    }
-
-    @GameTest(template = "empty")
-    public static void aBookLetGoBeforeItIsOutGoesBackInItsSlot(GameTestHelper helper) {
-        ServerPlayer player = player(helper, false);
-        BlockPos at = shelfNear(helper);
-        var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
-        shelf.setItem(0, new ItemStack(Items.BOOK));
-        Vec3 want = new Vec3(at.getX() + 0.8, at.getY() + 0.75, at.getZ() - 0.1);
-        player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.6, 0f, 0f);
-        new Grip(false, Grip.FROM_SHELF).apply(player);
-        PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
-        helper.assertTrue(held != null && shelf.getItem(0).isEmpty(), "not taken");
-        helper.runAfterDelay(2, () -> player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.75, 0f, 0f));
-        helper.runAfterDelay(4, () -> {
-            new Grip(false, Grip.LET_GO).apply(player);
-            helper.assertTrue(shelf.getItem(0).is(Items.BOOK), "the book did not go back");
-            helper.assertTrue(held.isRemoved(), "the object is still there as well");
-            helper.assertTrue(player.getMainHandItem().isEmpty(), "the hand kept an item");
-            helper.succeed();
         });
     }
 
@@ -1701,13 +1587,13 @@ public class PlacingTests {
     public static void booksAreBoxesTheSizeOfAShelfBook(GameTestHelper helper) {
         var shape = dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.ENCHANTED_BOOK));
         helper.assertTrue(shape.kind() == dev.lumaria.handson.api.ObjectShape.Kind.BOOK, "a book is not a book: " + shape.kind());
-        helper.assertTrue(Math.abs(shape.halfWidth() - 0.0625) < 1e-9 && Math.abs(shape.halfHeight() - 0.09375) < 1e-9
-            && Math.abs(shape.halfThick() - 0.09375) < 1e-9, "not half the size of a shelf book");
+        helper.assertTrue(Math.abs(shape.halfWidth() - 0.125 * 0.65) < 1e-6 && Math.abs(shape.halfHeight() - 0.1875 * 0.65) < 1e-6
+            && Math.abs(shape.halfThick() - 0.1875 * 0.65) < 1e-6, "not the size of a book object");
         helper.assertTrue(shape.makeBody().boxy, "not a box");
         PlacedItem placed = spawn(helper);
         placed.setItem(new ItemStack(Items.BOOK));
         placed.setVisorSize(0.3f);
-        helper.assertTrue(Math.abs(placed.shape().size() - 0.5f) < 1e-6, "the hand's size changed a book");
+        helper.assertTrue(Math.abs(placed.shape().size() - 0.65f) < 1e-6, "the hand's size changed a book");
         helper.succeed();
     }
 
