@@ -348,8 +348,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     @Override
     public boolean canGrab(Player player, InteractionHand hand) {
         if (isRemoved() || player.isSpectator() || !player.getItemInHand(hand).isEmpty()) return false;
-        // Whatever is held stays where it is held: not taken by the other hand, not by another player.
-        return !isHeld() && PhysicsEntity.inHand(player, hand) == null;
+        // A free hand may take it from the other one, but not from another player.
+        InteractionHand other = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        return (!isHeld() || isHeldBy(player, other)) && PhysicsEntity.inHand(player, hand) == null;
     }
 
     @Override

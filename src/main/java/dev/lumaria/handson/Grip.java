@@ -114,6 +114,9 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             if (entity instanceof Grabbable grabbable && grabbable.canGrab(player, hand)
                 && entity.distanceToSqr(player.getEyePosition()) <= 36) {
                 grabbable.grab(player, hand, described());
+            } else {
+                Profile.note("grab refused: " + entity + ", hand " + hand + ", in hand: " + player.getItemInHand(hand)
+                    + ", distance " + (entity == null ? -1 : Math.sqrt(entity.distanceToSqr(player.getEyePosition()))));
             }
             return;
         }
