@@ -75,11 +75,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     /** Hands whose grip is down right now, whether or not we claimed the press. */
     private final Set<HandType> gripDown = EnumSet.noneOf(HandType.class);
 
-    /** A grab sent for a hand: what it was after, how long ago, and how many times it has been sent. */
-    private record Asked(int item, int age, int tries) {}
-
-    private final Map<HandType, Asked> asked = new EnumMap<>(HandType.class);
-
     /** Hands whose grip has been open while the server still shows them holding something, and for how long. */
     private final Map<HandType, Integer> stuck = new EnumMap<>(HandType.class);
 
@@ -91,7 +86,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         for (HandType type : HandType.values()) {
             InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             PhysicsEntity held = PhysicsEntity.inHand(player, hand);
-            boolean shut = held != null && !gripDown.contains(type) && !catching.containsKey(type) && !held.isGuessedHeld()
+            boolean shut = held != null && !gripDown.contains(type) && !catching.containsKey(type)
                 && Minecraft.getInstance().screen == null;
             // A claim whose release never came (a menu opened over it, say) must not keep it in the hand for good.
             boolean open = shut && (!claimed.contains(type) || stuck.getOrDefault(type, 0) >= 40);
@@ -107,41 +102,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                 stuck.put(type, -14);
             }
         }
-    }
-
-    /**
-     * A grab that never took: the squeeze is still held, nothing is in the hand and the item is still there to be
-     * had, so ask again (a few times) rather than leave the player squeezing at nothing.
-     */
-    private void askAgain(LocalPlayer player) {
-        if (Minecraft.getInstance().screen != null) gripDown.clear();
-        for (HandType type : HandType.values()) {
-            Asked was = asked.get(type);
-            if (was == null) continue;
-            InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
-            if (!gripDown.contains(type) || PhysicsEntity.inHand(player, hand) != null && !stuckGuess(player, hand)) {
-                asked.remove(type);
-                continue;
-            }
-            if (was.age() + 1 < 12) {
-                asked.put(type, new Asked(was.item(), was.age() + 1, was.tries()));
-                continue;
-            }
-            Entity item = player.level().getEntity(was.item());
-            if (was.tries() >= 3 || !(item instanceof Grabbable grabbable) || !grabbable.canGrab(player, hand)
-                    || PhysicsEntity.inHand(player, hand) != null) {
-                asked.remove(type);
-                continue;
-            }
-            send(closing(type == HandType.OFFHAND, type, item));
-            asked.put(type, new Asked(was.item(), 0, was.tries() + 1));
-        }
-    }
-
-    /** Only a guess is in the hand, which the server has not confirmed. */
-    private static boolean stuckGuess(LocalPlayer player, InteractionHand hand) {
-        PhysicsEntity held = PhysicsEntity.inHand(player, hand);
-        return held != null && held.isGuessedHeld() && held.holderId() == -1;
     }
 
     /**
@@ -298,7 +258,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         else gripDown.remove(hand);
         Profile.note("grip " + (event.isPressEvent() ? "down " : "up ") + hand + ", in hand: "
             + player.getItemInHand(mcHand).getItem() + ", holding: " + PhysicsEntity.inHand(player, mcHand));
-        if (!event.isPressEvent()) asked.remove(hand);
 
         if (event.isPressEvent()) {
             if (Minecraft.getInstance().screen != null) return;
@@ -311,7 +270,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                     Entity item = target(player, hand);
                     if (item != null) {
                         send(closing(offhand, hand, item));
-                        asked.put(hand, new Asked(item.getId(), 0, 1));
                     } else {
                         Vec3 box = recordAt(player, hand);
                         if (box == null) {
@@ -492,7 +450,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         Vec3 middle = thing.position().subtract(touched);
         HeldGrip grip = HeldGrip.from(middle.toVector3f(), thing.getOrientation(1f),
             pose.getRotation().getNormalizedRotation(new Quaternionf()));
-        thing.guessHeld(offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, grip);
         return new Grip(offhand, item.getId(), new Vector3f(), new Vector3f(),
             Optional.of(new Vec3(grip.offset())), grip.turn());
     }
@@ -576,7 +533,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             return;
         }
         catchArriving(player);
-        askAgain(player);
         useHeld(player);
         unstick(player);
         feel(player);

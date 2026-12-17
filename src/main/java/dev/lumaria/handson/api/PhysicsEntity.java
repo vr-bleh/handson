@@ -72,10 +72,6 @@ public abstract class PhysicsEntity extends Entity {
     public static Function<InteractionHand, List<DiscBody.Ball>> handsHere = except -> List.of();
 
     private UUID holder;
-    /* What this computer's player has just done, until the server says the same. */
-    private boolean guessOffhand;
-    private HeldGrip guessGrip;
-    private int guessHeld;
     /* Client: our own simulation of one we are in charge of; null when the server is. */
     private DiscBody flight;
     private final Vector3d flightFrom = new Vector3d();
@@ -348,7 +344,7 @@ public abstract class PhysicsEntity extends Entity {
     public boolean isHeld() {
         if (!level().isClientSide) return holder != null;
         if (flight != null) return false;
-        return guessHeld > 0 || entityData.get(HOLDER) != -1;
+        return entityData.get(HOLDER) != -1;
     }
 
     public boolean isHeldBy(Player player, InteractionHand hand) {
@@ -357,17 +353,10 @@ public abstract class PhysicsEntity extends Entity {
             return player.getUUID().equals(holder) && entityData.get(HELD_OFFHAND) == offhand;
         }
         if (flight != null) return false;
-        if (guessHeld > 0) return player.isLocalPlayer() && guessOffhand == offhand;
         return entityData.get(HOLDER) == player.getId() && entityData.get(HELD_OFFHAND) == offhand;
     }
 
-    /** Client: only this computer's guess that it is held, not yet the server's word. */
-    public boolean isGuessedHeld() {
-        return level().isClientSide && guessHeld > 0;
-    }
-
     public HeldGrip heldGrip() {
-        if (level().isClientSide && guessHeld > 0) return guessGrip;
         return new HeldGrip(new Vector3f(entityData.get(HELD_OFFSET)), new Quaternionf(entityData.get(HELD_TURN)));
     }
 
@@ -378,17 +367,8 @@ public abstract class PhysicsEntity extends Entity {
         return held.isEmpty() ? null : held.get(0);
     }
 
-    /** Client: show it in the hand at once, without waiting to hear back. */
-    public void guessHeld(InteractionHand hand, HeldGrip grip) {
-        guessOffhand = hand == InteractionHand.OFF_HAND;
-        guessGrip = grip;
-        guessHeld = 10;
-        flight = null;
-    }
-
     /** Client: our player let go of it, so this computer is in charge of it from here. */
     public void guessReleased(InteractionHand hand, Pose from, Vec3 velocity, Vector3f twist) {
-        guessHeld = 0;
         releasedFrom = hand;
         DiscBody thrown = shape().makeBody();
         thrown.position.set(from.position().x, from.position().y, from.position().z);
@@ -593,7 +573,6 @@ public abstract class PhysicsEntity extends Entity {
 
     /** Client side of a held or just thrown object; false if it should follow the server as usual. */
     private boolean tickGuess() {
-        if (guessHeld > 0) guessHeld--;
         Pose here = heldHere.apply(this, false);
         if (here != null) {
             setPos(here.position());
