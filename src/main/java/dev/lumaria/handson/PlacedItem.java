@@ -42,6 +42,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     /** How big Visor draws it in the hand, as the model scale; 0 when it has not been held that way. */
     private static final EntityDataAccessor<Float> VISOR_SIZE =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.FLOAT);
+    /** Held exactly where Visor holds the item, so Visor itself can draw the real item in the hand. */
+    private static final EntityDataAccessor<Boolean> VISOR_GRIP =
+        SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> GUIDED =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
     /** Marks a jukebox whose record was pushed in by hand, so it comes back up by itself. */
@@ -117,6 +120,15 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         entityData.set(VISOR_SIZE, Float.isFinite(size) ? Math.max(0f, Math.min(1.5f, size)) : 0f);
     }
 
+    /** Whether it is held the way Visor holds the item (not where the hand happened to touch it). */
+    public boolean isAtVisorGrip() {
+        return entityData.get(VISOR_GRIP);
+    }
+
+    public void setAtVisorGrip(boolean visor) {
+        entityData.set(VISOR_GRIP, visor);
+    }
+
     /** Where a pulled one is taken once it arrives: how Visor would have it, if the player said. */
     private HeldGrip pullGrip;
 
@@ -131,6 +143,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         builder.define(SLOTTED, false);
         builder.define(GUIDED, false);
         builder.define(VISOR_SIZE, 0f);
+        builder.define(VISOR_GRIP, false);
         builder.define(HAND_FROM, 0f);
         builder.define(DISC_FROM, 0f);
     }

@@ -30,7 +30,7 @@ import org.joml.Vector3f;
  * velocity (blocks per tick) and spin (radians per tick) are how the hand was moving.
  */
 public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin, Optional<Vec3> at, Quaternionf turn,
-                   float size) implements CustomPacketPayload {
+                   float size, boolean visorGrip) implements CustomPacketPayload {
     /** Used as the target when the grip opens. */
     public static final int LET_GO = -1;
     /** Used as the target when a hand squeezes an item from the inventory: it becomes a held object. */
@@ -58,6 +58,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         });
         ByteBufCodecs.QUATERNIONF.encode(buffer, grip.turn);
         buffer.writeFloat(grip.size);
+        buffer.writeBoolean(grip.visorGrip);
     }
 
     private static Grip read(ByteBuf buffer) {
@@ -65,12 +66,18 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             ByteBufCodecs.VECTOR3F.decode(buffer),
             buffer.readBoolean() ? Optional.of(new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()))
                 : Optional.empty(),
-            ByteBufCodecs.QUATERNIONF.decode(buffer), buffer.readFloat());
+            ByteBufCodecs.QUATERNIONF.decode(buffer), buffer.readFloat(), buffer.readBoolean());
+    }
+
+    /** With a scale, held where the hand touched it rather than the way Visor holds it. */
+    public Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin, Optional<Vec3> at, Quaternionf turn,
+                float size) {
+        this(offhand, target, velocity, spin, at, turn, size, false);
     }
 
     /** Without a scale: the object is the size it would be by default. */
     public Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin, Optional<Vec3> at, Quaternionf turn) {
-        this(offhand, target, velocity, spin, at, turn, 0f);
+        this(offhand, target, velocity, spin, at, turn, 0f, false);
     }
 
     public Grip(boolean offhand, int target) {
@@ -88,7 +95,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
     static void register(RegisterPayloadHandlersEvent event) {
         // Optional, so a server without the mod can still be joined.
-        event.registrar("7").optional().playToServer(TYPE, CODEC, (grip, context) -> {
+        event.registrar("8").optional().playToServer(TYPE, CODEC, (grip, context) -> {
             if (context.player() instanceof ServerPlayer player) grip.apply(player);
         });
     }
@@ -120,7 +127,10 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             if (entity instanceof Grabbable grabbable && grabbable.canGrab(player, hand)
                 && entity.distanceToSqr(player.getEyePosition()) <= 36) {
                 // How Visor draws it in the hand is what it is, from now on.
-                if (size > 0 && entity instanceof PlacedItem item) item.setVisorSize(size);
+                if (entity instanceof PlacedItem item) {
+                    if (size > 0) item.setVisorSize(size);
+                    item.setAtVisorGrip(visorGrip);
+                }
                 grabbable.grab(player, hand, described());
             } else {
                 Profile.note("grab refused: " + entity + ", hand " + hand + ", in hand: " + player.getItemInHand(hand)
@@ -193,8 +203,10 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         // How Visor holds that item, as the player's game worked it out; else by the rim.
         HeldGrip grip = described() != null ? described() : HeldGrip.byTheRim(dev.lumaria.handson.api.ObjectShape.of(held));
         float scale = size;
+        boolean visor = visorGrip;
         HandsOn.place(player, held.split(1), Hands.position(player, hand), placed -> {
             if (scale > 0) placed.setVisorSize(scale);
+            placed.setAtVisorGrip(visor);
             placed.hold(player, hand, grip);
         });
     }

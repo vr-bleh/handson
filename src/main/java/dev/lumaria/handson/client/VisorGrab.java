@@ -331,7 +331,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         if (way == null) return new Grip(offhand, Grip.TAKE_OUT);
         Profile.note("take out the Visor way: scale " + way.scale() + ", offset " + way.offset());
         return new Grip(offhand, Grip.TAKE_OUT, new Vector3f(), new Vector3f(),
-            Optional.of(new Vec3(way.offset())), way.turn(), way.scale());
+            Optional.of(new Vec3(way.offset())), way.turn(), way.scale(), true);
     }
 
     /** Opening the grip: put it away over the shoulder, else let it go as fast as the hand was. */
@@ -479,7 +479,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         VisorFrame.Frame way = visorWay(Minecraft.getInstance().player, type, stack);
         if (touched.distanceTo(hand) > IN_HAND) {
             return way == null ? new Grip(offhand, item.getId()) : new Grip(offhand, item.getId(), new Vector3f(),
-                new Vector3f(), Optional.of(new Vec3(way.offset())), way.turn(), way.scale());
+                new Vector3f(), Optional.of(new Vec3(way.offset())), way.turn(), way.scale(), true);
         }
         if (way != null) {
             // Where on the object the hand is in Visor's hold, in the world now.
@@ -487,7 +487,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             Vec3 point = thing.position().add(new Vec3(thing.getOrientation(1f).transform(inObject)));
             if (point.distanceTo(hand) <= GRIP_POINT) {
                 return new Grip(offhand, item.getId(), new Vector3f(), new Vector3f(),
-                    Optional.of(new Vec3(way.offset())), way.turn(), way.scale());
+                    Optional.of(new Vec3(way.offset())), way.turn(), way.scale(), true);
             }
         }
         Vec3 middle = thing.position().subtract(touched);

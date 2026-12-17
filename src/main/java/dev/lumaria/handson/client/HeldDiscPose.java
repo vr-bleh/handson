@@ -57,13 +57,19 @@ final class HeldDiscPose extends VRHandItemPose {
         return true;
     }
 
-    /**
-     * Tools, bows and food are shown by Visor itself, exactly as it holds them, using the real item that stays in the
-     * hand: its own pose, the nocked arrow, the crosshair. The object is only there to be felt, so it is not drawn.
-     */
+    /** Tools, bows and food are the kinds Visor draws well itself, from the real item that is in the hand. */
     static boolean visorShows(ItemStack stack) {
         return !stack.isEmpty() && (dev.lumaria.handson.api.ObjectShape.of(stack).kind() == dev.lumaria.handson.api.ObjectShape.Kind.TOOL
             || stack.has(net.minecraft.core.component.DataComponents.FOOD));
+    }
+
+    /**
+     * Whether Visor draws the real item for this held object: when it is held exactly the way Visor holds that item
+     * (taken from the hotbar, pulled in, or grabbed at the grip point) the two look the same, and Visor's own drawing
+     * brings the nocked arrow and the crosshair. Held anywhere else, the object is drawn where the hand has it.
+     */
+    private static boolean visorDraws(PhysicsEntity held, ItemStack stack) {
+        return held instanceof dev.lumaria.handson.PlacedItem placed && placed.isAtVisorGrip() && visorShows(stack);
     }
 
     /** Whether this computer's player holds that object in a hand where Visor draws the real item instead. */
@@ -71,7 +77,7 @@ final class HeldDiscPose extends VRHandItemPose {
         var player = Minecraft.getInstance().player;
         if (player == null) return false;
         for (InteractionHand hand : InteractionHand.values()) {
-            if (thing.isHeldBy(player, hand)) return visorShows(player.getItemInHand(hand));
+            if (thing.isHeldBy(player, hand)) return visorDraws(thing, player.getItemInHand(hand));
         }
         return false;
     }
@@ -79,9 +85,12 @@ final class HeldDiscPose extends VRHandItemPose {
     @Override
     public boolean canApplyPose(AbstractClientPlayer player, HandType hand, ItemStack stack) {
         if (!HandsOn.canBeObject(stack)) return false;
+        PhysicsEntity held = PhysicsEntity.inHand(player, hand == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
+        // An object in the hand: either Visor draws the item (as it would hold it) or this hides it and the object shows.
+        if (held != null) return !visorDraws(held, stack);
         if (justLetGo(hand, stack)) return true;
-        if (visorShows(stack)) return false;
-        return true;
+        // Not held as an object: discs are drawn as they lie in the world, everything else as Visor always did.
+        return dev.lumaria.handson.api.ObjectShape.of(stack).kind() == dev.lumaria.handson.api.ObjectShape.Kind.DISC;
     }
 
     /** Whether what this hand holds is drawn as an object, so the item in it must not be drawn as well. */

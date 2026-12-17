@@ -1374,11 +1374,12 @@ public class PlacingTests {
         ServerPlayer player = player(helper, false);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         Quaternionf turn = new Quaternionf().rotationXYZ(0.3f, -0.4f, 0.2f).normalize();
-        new Grip(false, Grip.TAKE_OUT, new Vector3f(), new Vector3f(), Optional.of(new Vec3(0.1, 0.2, -0.3)), turn, 0.8f)
+        new Grip(false, Grip.TAKE_OUT, new Vector3f(), new Vector3f(), Optional.of(new Vec3(0.1, 0.2, -0.3)), turn, 0.8f, true)
             .apply(player);
         PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
         helper.assertTrue(held != null, "not held");
         helper.assertTrue(held.heldGrip().offset().distance(0.1f, 0.2f, -0.3f) < 1e-4f, "not held where Visor holds it");
+        helper.assertTrue(held instanceof PlacedItem p && p.isAtVisorGrip(), "not marked as held the Visor way");
         helper.assertTrue(Math.abs(held.heldGrip().turn().dot(turn)) > 0.9999f, "not turned the way Visor turns it");
         helper.assertTrue(Math.abs(held.shape().size() - 0.8f) < 1e-4f, "wrong size: " + held.shape().size());
         double wider = held.shape().halfWidth() / dev.lumaria.handson.api.ObjectShape.TOOL.halfWidth();
@@ -1400,6 +1401,7 @@ public class PlacingTests {
             helper.assertTrue(placed.isHeldBy(player, InteractionHand.MAIN_HAND), "did not arrive");
             helper.assertTrue(placed.heldGrip().offset().distance(0f, 0.1f, -0.2f) < 1e-4f, "not held the Visor way");
             helper.assertTrue(Math.abs(placed.shape().size() - 0.9f) < 1e-4f, "wrong size");
+            helper.assertTrue(!placed.isAtVisorGrip(), "marked as the Visor way though the player touched it elsewhere");
             helper.succeed();
         });
     }

@@ -4,7 +4,11 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.32.1)
+## Now (0.32.2)
+- **Grab anywhere:** a tool grabbed away from the grip point is held where the hand touched it, drawn as the object. Held the
+  Visor way (from the hotbar, pulled in, or at the grip point) Visor draws the real item, so a bow shows its arrow.
+- Blocks in your hand (before you squeeze) are drawn as Visor always draws them, not at the object size.
+- Grabbing and dropping a tool fast no longer hides it for a moment.
 - **Boxes and touching:** blocks, tools and other non-discs now collide as rectangles (not ovals), and a hand touching
   anywhere along an object's surface can take it, not only near its middle.
 - **Held the way Visor holds it:** an object of a tool, bow, food or block is held exactly as Visor holds that item (its
