@@ -4,7 +4,10 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.42.1)
+## Now (0.42.2)
+- **A held box is a box:** a held book, block or tool used to be tested against walls only by eight points on a ring round its
+  middle, so its corners, thickness and faces went into walls (a book could be pushed into the shelf's board or post). It is
+  now filled with balls over its whole outside, so none of it passes through. Discs keep their rim.
 - A book lying in a chiseled bookshelf recess is no longer drawn black: inside a solid block the light of the open front is used.
 - **No more slotting:** books are never put into or pulled out of a shelf slot by hand (that part, and the slide along the slot,
   is gone). A book is always a physical object: put it into a recess and it rests on the board and counts towards the

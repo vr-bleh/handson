@@ -54,12 +54,44 @@ public final class HandBody {
         DiscBody disc = shape.makeBody();
         Vector3f middle = handTurn.transform(new Vector3f(grip.offset()));
         Quaternionf turned = handTurn.mul(grip.turn(), new Quaternionf());
-        for (int i = 0; i < 8; i++) {
-            double angle = Math.PI * 2 * i / 8;
-            Vector3f rim = turned.transform(new Vector3f(
-                (float) (Math.cos(angle) * disc.halfWidth), (float) (Math.sin(angle) * disc.halfHeight), 0));
-            parts.add(new Part(new Vector3d(middle).add(rim.x, rim.y, rim.z), 0.012));
+        if (shape.kind() == ObjectShape.Kind.DISC) {
+            for (int i = 0; i < 8; i++) {
+                double angle = Math.PI * 2 * i / 8;
+                Vector3f rim = turned.transform(new Vector3f(
+                    (float) (Math.cos(angle) * disc.halfWidth), (float) (Math.sin(angle) * disc.halfHeight), 0));
+                parts.add(new Part(new Vector3d(middle).add(rim.x, rim.y, rim.z), 0.012));
+            }
+            return;
         }
+        // Anything else is a box (a book, a block, a tool's flat plate): its whole outside, as balls that fill it, so no
+        // corner, edge or face goes into a wall.
+        double r = BOX_BALL;
+        double[] across = along(disc.halfWidth, r), up = along(disc.halfHeight, r), deep = along(disc.halfThickness, r);
+        for (double x : across) {
+            for (double y : up) {
+                for (double z : deep) {
+                    // Only the shell: a point strictly inside is covered by the ones around it.
+                    boolean shell = x == across[0] || x == across[across.length - 1] || y == up[0] || y == up[up.length - 1]
+                        || z == deep[0] || z == deep[deep.length - 1];
+                    if (!shell) continue;
+                    Vector3f at = turned.transform(new Vector3f((float) x, (float) y, (float) z));
+                    parts.add(new Part(new Vector3d(middle).add(at.x, at.y, at.z), r));
+                }
+            }
+        }
+    }
+
+    /** The radius of the balls a box is made of. */
+    private static final double BOX_BALL = 0.035;
+
+    /** Positions along half an extent so that balls of this radius, each touching the next, fill it end to end. */
+    private static double[] along(double half, double r) {
+        double reach = Math.max(0, half - r);
+        if (reach < 1.0e-6) return new double[] {0};
+        int count = (int) Math.ceil(2 * reach / (1.6 * r)) + 1;
+        double[] at = new double[count];
+        for (int i = 0; i < count; i++) at[i] = -reach + 2 * reach * i / (count - 1);
+        return at;
     }
 
     /**

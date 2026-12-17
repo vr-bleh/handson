@@ -1514,6 +1514,40 @@ public class PlacingTests {
         });
     }
 
+    @GameTest(template = "empty")
+    public static void aHeldBookCannotBePushedIntoTheWallsOfAShelf(GameTestHelper helper) {
+        BlockPos at = shelfNear(helper);
+        var level = helper.getLevel();
+        var shelfBoxes = dev.lumaria.handson.api.Collide.boxes(level, at, level.getBlockState(at));
+        // A book held by its rim, the hand reaching into the top left recess, then pushed hard into the post and the middle board.
+        var shape = dev.lumaria.handson.api.ObjectShape.book(1);
+        var grip = dev.lumaria.handson.api.HeldGrip.byTheRim(shape);
+        double[][] goals = {{0.93, 0.75, 0.2}, {0.5, 0.55, 0.15}, {0.5, 0.97, 0.15}, {0.5, 0.75, 0.5}};
+        for (double[] g : goals) {
+            var body = new dev.lumaria.handson.api.HandBody();
+            Vec3 home = new Vec3(at.getX() + 0.5, at.getY() + 0.7, at.getZ() - 0.5);
+            var parts = dev.lumaria.handson.api.HandBody.arm(new Quaternionf());
+            dev.lumaria.handson.api.HandBody.addDisc(parts, new Quaternionf(), grip, shape);
+            org.joml.Vector3d found = body.follow(dev.lumaria.handson.api.HandBody.blocks(level),
+                new org.joml.Vector3d(at.getX() + g[0], at.getY() + g[1], at.getZ() + g[2]), parts, 5.0,
+                new org.joml.Vector3d(home.x, home.y, home.z));
+            // No corner, edge or face middle of the book is inside any part of the shelf.
+            org.joml.Quaternionf turned = new Quaternionf().mul(grip.turn());
+            Vector3f middle = new Quaternionf().transform(new Vector3f(grip.offset()));
+            for (int sx = -1; sx <= 1; sx++) for (int sy = -1; sy <= 1; sy++) for (int sz = -1; sz <= 1; sz++) {
+                Vector3f corner = turned.transform(new Vector3f((float) (sx * shape.halfWidth()), (float) (sy * shape.halfHeight()),
+                    (float) (sz * shape.halfThick())));
+                double px = found.x + middle.x + corner.x, py = found.y + middle.y + corner.y, pz = found.z + middle.z + corner.z;
+                for (var box : shelfBoxes) {
+                    var moved = box.move(at).deflate(0.006);
+                    helper.assertTrue(!moved.contains(px, py, pz),
+                        "the held book is in the shelf when the hand is sent to " + java.util.Arrays.toString(g));
+                }
+            }
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aBookRestingInARecessCountsTowardsTheShelfSignal(GameTestHelper helper) {
         BlockPos at = shelfNear(helper);
