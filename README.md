@@ -5,6 +5,16 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 Not yet reviewed line by line.
 
 ## Now (0.21.1)
+- **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
+  it to open the menu. Speed: walking, and how hard you push off surfaces. Strength: how hard you pull on a
+  handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
+  shoving double every 1.25 points: about a tenth of normal at 1, 16 times normal at 10.
+- **Pushing off:** press a hand into a wall and you are pushed away from it; push down on the top of a block and
+  you go up. A pressed hand grips where it touched, so you do not slide (in the air, dragging it along moves you
+  the other way). Come away with a real shove and you fly off; ease off and you just let go.
+- **Ships:** on its own, Hands On knows only the plain world. The add-on
+  [Hands On: Aeronautics](https://github.com/vr-bleh/handson-aero) teaches it about Create Aeronautics ships (hanging
+  from their handles, shoving them). Other add-ons can do the same through `ShipFrames`.
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
 - Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
   gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
