@@ -142,6 +142,29 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
         pose.popPose();
     }
 
+    /**
+     * Light is read where the object is, and in a chiseled bookshelf (a solid block, dark inside) that is black. A thing
+     * lying in a recess is lit by what the open front lets in, so inside a solid block the brightest of the six
+     * neighbours is used.
+     */
+    @Override
+    protected int getBlockLightLevel(PlacedItem entity, net.minecraft.core.BlockPos pos) {
+        return brightest(entity, pos, net.minecraft.world.level.LightLayer.BLOCK, super.getBlockLightLevel(entity, pos));
+    }
+
+    @Override
+    protected int getSkyLightLevel(PlacedItem entity, net.minecraft.core.BlockPos pos) {
+        return brightest(entity, pos, net.minecraft.world.level.LightLayer.SKY, super.getSkyLightLevel(entity, pos));
+    }
+
+    private static int brightest(PlacedItem entity, net.minecraft.core.BlockPos pos, net.minecraft.world.level.LightLayer layer, int here) {
+        var level = entity.level();
+        if (!level.getBlockState(pos).isSolidRender(level, pos)) return here;
+        int best = here;
+        for (Direction side : Direction.values()) best = Math.max(best, level.getBrightness(layer, pos.relative(side)));
+        return best;
+    }
+
     @Override
     @SuppressWarnings("deprecation")
     public ResourceLocation getTextureLocation(PlacedItem entity) {

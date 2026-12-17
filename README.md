@@ -4,7 +4,8 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.42.0)
+## Now (0.42.1)
+- A book lying in a chiseled bookshelf recess is no longer drawn black: inside a solid block the light of the open front is used.
 - **No more slotting:** books are never put into or pulled out of a shelf slot by hand (that part, and the slide along the slot,
   is gone). A book is always a physical object: put it into a recess and it rests on the board and counts towards the
   shelf's signal; take it by grabbing it like any object. The game's own way (right-click, hoppers) still fills the six

@@ -1486,6 +1486,34 @@ public class PlacingTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void booksDroppedAnyWayIntoARecessStayInIt(GameTestHelper helper) {
+        BlockPos at = shelfNear(helper);
+        var level = helper.getLevel();
+        java.util.Random random = new java.util.Random(7);
+        double[][] spots = {{0.22, 0.8}, {0.5, 0.8}, {0.78, 0.8}, {0.22, 0.3}, {0.5, 0.3}, {0.78, 0.3}};
+        PlacedItem[] books = new PlacedItem[spots.length];
+        for (int i = 0; i < spots.length; i++) {
+            books[i] = spawn(helper);
+            books[i].setItem(new ItemStack(Items.BOOK));
+            books[i].setPos(at.getX() + spots[i][0], at.getY() + spots[i][1], at.getZ() + 0.19);
+            // Any way up: tipped over, on its back, on its end.
+            Quaternionf turn = new Quaternionf().rotationXYZ(random.nextFloat() * 6.28f, random.nextFloat() * 6.28f, random.nextFloat() * 6.28f);
+            books[i].setTumble(turn, new Vector3f());
+        }
+        helper.runAfterDelay(200, () -> {
+            for (int i = 0; i < books.length; i++) {
+                PlacedItem book = books[i];
+                double floor = at.getY() + (spots[i][1] > 0.5 ? 9 : 1) / 16.0;
+                double depth = dev.lumaria.handson.Sockets.depthInShelf(level, book.position());
+                helper.assertTrue(depth > 0, "book " + i + " ended outside the recess at " + book.position().subtract(at.getX(), at.getY(), at.getZ()));
+                helper.assertTrue(book.getY() > floor && book.getY() < floor + 0.3,
+                    "book " + i + " is at height " + (book.getY() - floor) + " above its board");
+            }
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aBookRestingInARecessCountsTowardsTheShelfSignal(GameTestHelper helper) {
         BlockPos at = shelfNear(helper);
