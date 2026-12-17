@@ -131,3 +131,10 @@ game log gets lines like `Hands On profile: hand.collision n=... avg=... us wors
 (your hands against blocks, per frame), `grab.tick` and `climb.tick` (per tick), `blocks.query` (block lookups for
 hands), `server.hand` (the server's check of a player's hand), `physics.tick` (all object physics) and
 `disc.find` / `disc.solve` (inside it). Off by default, and free when off.
+
+## Known issues (not fixed yet)
+- **Collision vs. shape:** the hit box (a flat rectangle per object) decides whether an object fits somewhere, but the drawn
+  item can be a different shape (a tool's blade is a diagonal, not the whole square), so something that would visibly fit
+  through a gap or into a spot is stopped. Found 17 Dec 2026 in VR.
+- **Bow:** works with the real item in the hand but is not right yet (reported "to a degree": no problem listed beyond that).
+- **Rare test flake:** one run in about six, a physics gametest (a disc's height after landing) fails; passes on rerun.
