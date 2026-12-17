@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.25.1)
+## Now (0.26.0)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how fast climbing pulls you. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
@@ -15,7 +15,7 @@ Not yet reviewed line by line.
   still by your arms rests them; standing on something restores them fully. Which blocks can be held is two tags you can edit with a data pack: `handson:holds` (always, such as cobblestone,
   bricks, logs, stairs, slabs, walls, fences, ladders and vines) and `handson:slippery` (never, such as ice, glass and
   polished stone). Any other block can be held only by a gap or edge within 0.3 of a block of the hand, so plain stone
-  walls are smooth and stone with a ledge is not. Climbing stops short of a gap
+  walls are smooth and stone with a ledge is not. Taking hold knocks on whatever you grabbed, and hands giving out scrape it low. Climbing stops short of a gap
   too low to stand in, instead of forcing you into a crawl.
 - **Stamina bars (for testing):** a small bar above the hotbar: climbing stamina (green free, yellow
   gripping, red slipped). 
@@ -90,3 +90,10 @@ Visor is not included and has its own license (MPL-2.0).
 Java 21. Put the Visor jar (0.6.1, NeoForge 1.21.1) and the Sable jar (2.0.6) with its nested
 `sable-companion-common` jar in `libs/`; they are not included here. Both are optional at run time.
 `gradlew build` makes the jar, `gradlew runGameTestServer` runs the tests.
+
+## Finding out what it costs
+Set `profile=true` in `config/handson.properties` (it appears after the first launch), restart, and every 30 seconds the
+game log gets lines like `Hands On profile: hand.collision n=... avg=... us worst=... us`. The names: `hand.collision`
+(your hands against blocks, per frame), `grab.tick` and `climb.tick` (per tick), `blocks.query` (block lookups for
+hands), `server.hand` (the server's check of a player's hand), `physics.tick` (all object physics) and
+`disc.find` / `disc.solve` (inside it). Off by default, and free when off.

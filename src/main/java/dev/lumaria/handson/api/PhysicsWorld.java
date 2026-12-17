@@ -1,5 +1,6 @@
 package dev.lumaria.handson.api;
 
+import dev.lumaria.handson.Profile;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -42,7 +43,7 @@ public final class PhysicsWorld {
             }
         }
         List<PhysicsEntity> mine = new ArrayList<>(OURS);
-        DiscBody.simulate(new ArrayList<>(bodies.values()), mine.get(0)::solidAt);
+        DiscBody.simulate(new ArrayList<>(bodies.values()), PhysicsEntity.solidsOf(level));
         bodies.forEach((thing, body) -> {
             if (mine.contains(thing)) {
                 thing.flew(body, bodies.values());
@@ -58,6 +59,15 @@ public final class PhysicsWorld {
     }
 
     private static void tick(LevelTickEvent.Post event) {
+        long t = Profile.start();
+        try {
+            tickWork(event);
+        } finally {
+            Profile.end("physics.tick", t);
+        }
+    }
+
+    private static void tickWork(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level)) {
             tickOurs(event.getLevel());
             return;
@@ -82,7 +92,7 @@ public final class PhysicsWorld {
         }
         if (bodies.isEmpty()) return;
         PhysicsEntity any = bodies.keySet().iterator().next();
-        DiscBody.simulate(new ArrayList<>(bodies.values()), any::solidAt);
+        DiscBody.simulate(new ArrayList<>(bodies.values()), PhysicsEntity.solidsOf(level));
 
         bodies.forEach((thing, body) -> {
             Move move = moves.get(thing);

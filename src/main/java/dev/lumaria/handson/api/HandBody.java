@@ -1,5 +1,6 @@
 package dev.lumaria.handson.api;
 
+import dev.lumaria.handson.Profile;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -163,6 +164,7 @@ public final class HandBody {
 
     public static Boxes blocks(Level level) {
         return region -> {
+            long t = Profile.start();
             List<AABB> found = new ArrayList<>();
             // Never search far: a position from an untracked controller can be anywhere, and looking
             // through every block between freezes the game. Written so that NaN is refused too.
@@ -178,6 +180,7 @@ public final class HandBody {
                     if (placedBox.intersects(region)) found.add(placedBox);
                 }
             }
+            Profile.end("blocks.query", t);
             return found;
         };
     }

@@ -1129,6 +1129,8 @@ public class PlacingTests {
         helper.assertTrue(!dev.lumaria.handson.Holds.rough(level, at, wall), "plain stone was a hold");
         helper.setBlock(new BlockPos(2, 2, 3), Blocks.COBBLESTONE);
         helper.assertTrue(dev.lumaria.handson.Holds.rough(level, at, wall), "cobblestone was not a hold");
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.CHAIN);
+        helper.assertTrue(dev.lumaria.handson.Holds.rough(level, at, wall), "a chain was not a hold");
         helper.setBlock(new BlockPos(2, 2, 3), Blocks.OAK_LOG);
         helper.assertTrue(dev.lumaria.handson.Holds.rough(level, at, wall), "a log was not a hold");
         // Slippery wins, even next to a gap.
@@ -1138,6 +1140,58 @@ public class PlacingTests {
         helper.assertTrue(!dev.lumaria.handson.Holds.rough(level, nearGap, wall), "ice was a hold");
         helper.setBlock(new BlockPos(2, 2, 3), Blocks.POLISHED_ANDESITE);
         helper.assertTrue(!dev.lumaria.handson.Holds.rough(level, nearGap, wall), "polished stone was a hold");
+        helper.succeed();
+    }
+
+    /** Not a check of behaviour: it times the work so a slowdown shows up as a failure. */
+    @GameTest(template = "empty")
+    public static void theHandAndTheDiscsStayCheap(GameTestHelper helper) {
+        for (int x = 0; x < 6; x++) for (int y = 1; y < 4; y++) helper.setBlock(new BlockPos(x, y, 4), Blocks.STONE_STAIRS);
+        net.minecraft.world.level.Level level = helper.getLevel();
+        var boxes = dev.lumaria.handson.api.HandBody.blocks(level);
+        var hand = new dev.lumaria.handson.api.HandBody();
+        var parts = dev.lumaria.handson.api.HandBody.arm(new Quaternionf());
+        Vec3 base = helper.absoluteVec(new Vec3(2.5, 2.2, 3.2));
+        org.joml.Vector3d home = new org.joml.Vector3d(base.x, base.y - 0.3, base.z - 0.4);
+        long began = System.nanoTime();
+        for (int frame = 0; frame < 2000; frame++) {
+            double sway = Math.sin(frame * 0.05) * 0.5;
+            hand.follow(boxes, new org.joml.Vector3d(base.x + sway, base.y, base.z + 0.4 + Math.cos(frame * 0.07) * 0.5), parts, 0.015, home);
+        }
+        double handMicros = (System.nanoTime() - began) / 1000.0 / 2000;
+        var uncached = (dev.lumaria.handson.api.DiscBody.Solids) (x, y, z) -> {
+            BlockPos here = BlockPos.containing(x, y, z);
+            for (BlockPos check : new BlockPos[] {here, here.below()}) {
+                for (var box : level.getBlockState(check).getCollisionShape(level, check).toAabbs()) {
+                    var placed = box.move(check);
+                    if (placed.contains(x, y, z)) return placed;
+                }
+            }
+            return null;
+        };
+        StringBuilder out = new StringBuilder("Hands On timing: hand follow " + handMicros + " us a frame");
+        double worst = 0;
+        for (int count : new int[] {1, 3, 12}) {
+            for (boolean remembering : new boolean[] {false, true}) {
+                java.util.List<dev.lumaria.handson.api.DiscBody> discs = new java.util.ArrayList<>();
+                for (int i = 0; i < count; i++) {
+                    var disc = dev.lumaria.handson.api.DiscBody.disc();
+                    disc.position.set(base.x + i * 0.4, base.y + 1.2, base.z - 1.5);
+                    disc.velocity.set(0.02, 0.05, 0.1);
+                    discs.add(disc);
+                }
+                var solids = remembering ? dev.lumaria.handson.api.PhysicsEntity.solidsOf(level) : uncached;
+                began = System.nanoTime();
+                for (int tick = 0; tick < 60; tick++) dev.lumaria.handson.api.DiscBody.simulate(discs, solids);
+                double micros = (System.nanoTime() - began) / 1000.0 / 60;
+                out.append("\n  ").append(count).append(" discs, ").append(remembering ? "remembering blocks" : "looking up each time")
+                    .append(": ").append(Math.round(micros)).append(" us a tick");
+                if (remembering && count <= 3) worst = Math.max(worst, micros);
+            }
+        }
+        System.out.println(out);
+        helper.assertTrue(handMicros < 2000, "the hand takes " + handMicros + " us a frame");
+        helper.assertTrue(worst < 3000, "a few discs take " + worst + " us a tick");
         helper.succeed();
     }
 }

@@ -1,5 +1,9 @@
 package dev.lumaria.handson.client;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.block.SoundType;
+import dev.lumaria.handson.Profile;
 import dev.lumaria.handson.Hold;
 import dev.lumaria.handson.Holds;
 import org.vmstudio.visor.api.client.player.VRLocalPlayer;
@@ -44,6 +48,8 @@ final class Climbing {
     private final Map<HandType, Ships.Anchor> anchors = new EnumMap<>(HandType.class);
     /** Holds taken on a rough wall, where the hand was when it gripped. */
     private final Map<HandType, Vec3> holds = new EnumMap<>(HandType.class);
+    /** What each held block sounds like, for the grab and for the slip. */
+    private final Map<HandType, SoundType> gripSounds = new EnumMap<>(HandType.class);
     /** How much of the climbing stamina is spent (blocks gained), and how long the hands stay slipped. */
     private double climbed;
 
@@ -54,10 +60,6 @@ final class Climbing {
 
     Climbing() {
         NeoForge.EVENT_BUS.addListener(this::tick);
-    }
-
-    boolean holding(HandType type) {
-        return anchors.containsKey(type);
     }
 
     /** Take hold of the handle the hand is at. False if there is none. */
@@ -88,6 +90,14 @@ final class Climbing {
         Vec3 touching = drawn.getHand(type).getPositionVec3().add(back);
         if (!Holds.rough(player.level(), touching, back.normalize())) return false;
         holds.put(type, touching);
+        BlockPos cell = Holds.surfaceCell(player.level(), touching, back.normalize());
+        if (cell != null) {
+            SoundType sound = player.level().getBlockState(cell).getSoundType();
+            gripSounds.put(type, sound);
+            // The hand taking hold: a short knock of whatever it grabbed.
+            player.level().playLocalSound(touching.x, touching.y, touching.z, sound.getHitSound(), SoundSource.PLAYERS,
+                0.6f, 1.3f, false);
+        }
         VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(type, 2500);
         return true;
     }
@@ -112,6 +122,15 @@ final class Climbing {
 
     /** Before the player moves. */
     private void tick(ClientTickEvent.Pre event) {
+        long t = Profile.start();
+        try {
+            tickWork(event);
+        } finally {
+            Profile.end("climb.tick", t);
+        }
+    }
+
+    private void tickWork(ClientTickEvent.Pre event) {
         LocalPlayer player = Minecraft.getInstance().player;
         var local = VisorAPI.client().getVRLocalPlayer();
         VRStateMode state = VisorAPI.clientState().stateMode();
@@ -177,6 +196,13 @@ final class Climbing {
             if (ClimbRules.slips(climbed)) {
                 for (HandType type : HandType.values()) {
                     if (holds.containsKey(type)) {
+                        SoundType sound = gripSounds.get(type);
+                        Vec3 at = holds.get(type);
+                        if (sound != null && at != null) {
+                            // Hands giving out: a low scrape of the same block, and a hard buzz.
+                            player.level().playLocalSound(at.x, at.y, at.z, sound.getStepSound(), SoundSource.PLAYERS,
+                                0.9f, 0.6f, false);
+                        }
                         release(type);
                         VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(type, 8000);
                     }

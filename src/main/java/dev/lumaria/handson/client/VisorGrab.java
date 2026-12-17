@@ -1,5 +1,6 @@
 package dev.lumaria.handson.client;
 
+import dev.lumaria.handson.Profile;
 import dev.lumaria.handson.Grip;
 import dev.lumaria.handson.HandsOn;
 import dev.lumaria.handson.PlacedItem;
@@ -493,6 +494,15 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     }
 
     private void outline(ClientTickEvent.Post tick) {
+        long t = Profile.start();
+        try {
+            outlineWork(tick);
+        } finally {
+            Profile.end("grab.tick", t);
+        }
+    }
+
+    private void outlineWork(ClientTickEvent.Post tick) {
         outlined.forEach(item -> item.setHighlighted(false));
         outlined.clear();
         LocalPlayer player = Minecraft.getInstance().player;

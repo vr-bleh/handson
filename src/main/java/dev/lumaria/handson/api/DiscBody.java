@@ -1,5 +1,6 @@
 package dev.lumaria.handson.api;
 
+import dev.lumaria.handson.Profile;
 import dev.lumaria.handson.HandsOn;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +18,14 @@ public final class DiscBody {
     /** What the plate can bump into: the solid box around a point, or null if the point is free. */
     public interface Solids {
         AABB at(double x, double y, double z);
+
+        /**
+         * Whether anything solid may be within this of the point. A plate flying through open air need not test each
+         * of its points against the world; false means certainly not. The default always says it may.
+         */
+        default boolean near(double x, double y, double z, double radius) {
+            return true;
+        }
     }
 
     /** A rod with rounded ends that moves on its own and shoves plates: a hand, or a length of arm. */
@@ -149,6 +158,7 @@ public final class DiscBody {
             }
             // Limbs are where they were at this moment of the tick, so a fast swipe does not skip past.
             double behind = 1 - (slice + 1) * dt;
+            long found = Profile.start();
             List<Contact> contacts = new ArrayList<>();
             for (int b = 0; b < bodies.size(); b++) {
                 DiscBody body = bodies.get(b);
@@ -159,7 +169,11 @@ public final class DiscBody {
                     if (o != b) body.against(bodies.get(o), previous[b], contacts);
                 }
             }
+            Profile.end("disc.find", found);
+            long solving = Profile.start();
             solve(contacts);
+            Profile.end("disc.solve", solving);
+            Profile.count("disc.contacts", contacts.size());
         }
         for (DiscBody body : bodies) {
             if (body.fixed) continue;
@@ -239,6 +253,7 @@ public final class DiscBody {
     }
 
     private void againstWorld(Solids solids, Vector3d[] previous, List<Contact> contacts) {
+        if (!solids.near(position.x, position.y, position.z, Math.max(halfWidth, halfHeight) + 0.1)) return;
         for (int i = 0; i < points.length; i++) {
             Vector3d point = world(points[i]);
             AABB box = solids.at(point.x, point.y, point.z);

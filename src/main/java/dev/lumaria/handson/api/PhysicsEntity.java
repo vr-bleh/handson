@@ -499,7 +499,7 @@ public abstract class PhysicsEntity extends Entity {
     /** Server: move it on one tick now. Used for a throw, before it joins the world. */
     public void stepAhead() {
         DiscBody moved = load(getDeltaMovement());
-        DiscBody.simulate(List.of(moved), this::solidAt);
+        DiscBody.simulate(List.of(moved), solidsOf(level()));
         store(moved, false, false, List.of(moved));
     }
 
@@ -700,6 +700,47 @@ public abstract class PhysicsEntity extends Entity {
             if (level().getBlockState(entry.getKey()) != entry.getValue()) return true;
         }
         return restingOn.isEmpty();
+    }
+
+    /**
+     * The same as {@link #solidAt} for a whole step of the simulation, remembering each block's boxes: a step asks
+     * about the same few blocks hundreds of times, and looking a block up and building its boxes is the costly part.
+     * Only for use while the world is not changing, which it is not within one step.
+     */
+    public static DiscBody.Solids solidsOf(net.minecraft.world.level.Level level) {
+        java.util.Map<Long, AABB[]> cache = new java.util.HashMap<>();
+        java.util.function.LongFunction<AABB[]> boxesAt = key -> cache.computeIfAbsent(key, k -> {
+            BlockPos pos = BlockPos.of(k);
+            java.util.List<AABB> found = new java.util.ArrayList<>(2);
+            for (BlockPos check : new BlockPos[] {pos, pos.below()}) {
+                for (AABB box : level.getBlockState(check).getCollisionShape(level, check).toAabbs()) found.add(box.move(check));
+            }
+            return found.toArray(AABB[]::new);
+        });
+        return new DiscBody.Solids() {
+            @Override
+            public AABB at(double x, double y, double z) {
+                for (AABB box : boxesAt.apply(BlockPos.asLong(net.minecraft.util.Mth.floor(x), net.minecraft.util.Mth.floor(y),
+                        net.minecraft.util.Mth.floor(z)))) {
+                    if (box.contains(x, y, z)) return box;
+                }
+                return null;
+            }
+
+            @Override
+            public boolean near(double x, double y, double z, double radius) {
+                AABB around = new AABB(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+                int x1 = net.minecraft.util.Mth.floor(x + radius), y1 = net.minecraft.util.Mth.floor(y + radius), z1 = net.minecraft.util.Mth.floor(z + radius);
+                for (int cx = net.minecraft.util.Mth.floor(x - radius); cx <= x1; cx++) {
+                    for (int cy = net.minecraft.util.Mth.floor(y - radius); cy <= y1; cy++) {
+                        for (int cz = net.minecraft.util.Mth.floor(z - radius); cz <= z1; cz++) {
+                            for (AABB box : boxesAt.apply(BlockPos.asLong(cx, cy, cz))) if (box.intersects(around)) return true;
+                        }
+                    }
+                }
+                return false;
+            }
+        };
     }
 
     /** The collision box containing a point, including tall ones such as fences from the block below. */

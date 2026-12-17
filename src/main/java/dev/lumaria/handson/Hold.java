@@ -27,7 +27,6 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  * them from taking fall damage meanwhile, and pulls on the ship whose handle they hold.
  */
 public record Hold(int which, boolean holding, Optional<BlockPos> handle, float reach) implements CustomPacketPayload {
-    public static final int PUSHING = 2;
     /** A handle held with the use button, by the crosshair: the "hand" is {@code reach} ahead of the eyes. */
     public static final int LOOKING = 3;
 
@@ -93,7 +92,7 @@ public record Hold(int which, boolean holding, Optional<BlockPos> handle, float 
         if (hands.isEmpty()) HOLDING.remove(player.getUUID());
 
         ShipFrames ships = Ships.frames();
-        if (ships == null || which == PUSHING) return;
+        if (ships == null || which == 2) return; // 2 was "pushing", which is gone; an old game may still send it
         InteractionHand hand = which == 1 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         BlockPos pos = holding ? handle.filter(at -> player.level().isLoaded(at)
             && player.level().getBlockState(at).is(Surfaces.HANDLES)).orElse(null) : null;

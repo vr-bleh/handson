@@ -1,5 +1,6 @@
 package dev.lumaria.handson.client;
 
+import dev.lumaria.handson.Profile;
 import dev.lumaria.handson.api.HandBody;
 import dev.lumaria.handson.api.PhysicsEntity;
 import java.util.EnumMap;
@@ -33,6 +34,15 @@ public final class HandCollision {
 
     /** Work it out for the frame being drawn. */
     public static Vec3 update(HandType type) {
+        long t = Profile.start();
+        try {
+            return compute(type);
+        } finally {
+            Profile.end("hand.collision", t);
+        }
+    }
+
+    private static Vec3 compute(HandType type) {
         LocalPlayer player = Minecraft.getInstance().player;
         var local = VisorAPI.client().getVRLocalPlayer();
         if (player == null || local == null || player.isSpectator() || player.isPassenger()) return forget(type);

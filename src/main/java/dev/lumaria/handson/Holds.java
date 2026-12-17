@@ -48,7 +48,7 @@ public final class Holds {
     }
 
     /** The block the hand is against: the first solid one found going into the surface from the touched point. */
-    private static BlockPos surfaceCell(Level level, Vec3 point, Vec3 normal) {
+    public static BlockPos surfaceCell(Level level, Vec3 point, Vec3 normal) {
         for (double depth : new double[] {0.05, 0.12, 0.2, 0.3}) {
             BlockPos cell = BlockPos.containing(point.subtract(normal.scale(depth)));
             if (!level.hasChunkAt(cell)) return null;

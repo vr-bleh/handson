@@ -27,8 +27,11 @@ public final class HandsConfig {
         }
         maxStat = Math.max(Stats.MIN, Math.min(Stats.MAX, parse(properties.getProperty("maxStat"), Stats.MAX)));
         properties.setProperty("maxStat", Integer.toString(maxStat));
+        // Off by default: log how long the mod's own work takes, every 30 seconds.
+        Profile.enabled = Profile.enabled || Boolean.parseBoolean(properties.getProperty("profile", "false").trim());
+        properties.setProperty("profile", Boolean.toString(Profile.enabled));
         try (OutputStream out = Files.newOutputStream(file)) {
-            properties.store(out, "Hands On. maxStat: the highest Speed or Strength a player may set, 1 to 10.");
+            properties.store(out, "Hands On. maxStat: the highest Speed or Strength a player may set, 1 to 10. profile: log how long Hands On takes.");
         } catch (IOException e) {
             // A read-only config folder is not worth stopping the game for.
         }
