@@ -161,6 +161,10 @@ hands), `server.hand` (the server's check of a player's hand), `physics.tick` (a
 - Move the jukebox onto the same socket code as frames, shelves, lecterns and pots.
 - A Bonelab-style pull with a marked grip point that is easier to grab.
 
+- Shelf books that match the objects: cut each shelf book's spine and sides out of the game's two shelf pictures and put
+  them on the book models (edges, tops and bottoms made up from them), or replace the six slot models, so a book in a slot
+  and the same book pulled out look the same.
+
 ## Known issues (not fixed yet)
 - **Collision vs. shape:** the hit box (a flat rectangle per object) decides whether an object fits somewhere, but the drawn
   item can be a different shape (a tool's blade is a diagonal, not the whole square), so something that would visibly fit
