@@ -39,6 +39,10 @@ final class Climbing {
     /** A hand held back this far by a surface is pushing on it. */
     private static final double PRESSED = 0.03;
 
+    /** For the on-screen bars: what is left of the climbing stamina and of each hand's push, 0 to 1. */
+    static volatile float climbLeft = 1, pushLeftMain = 1, pushLeftOff = 1;
+    static volatile boolean gripping, slippedNow;
+
     private final Map<HandType, Ships.Anchor> anchors = new EnumMap<>(HandType.class);
     /** Holds taken on a rough wall, where the hand was when it gripped. */
     private final Map<HandType, Vec3> holds = new EnumMap<>(HandType.class);
@@ -111,6 +115,11 @@ final class Climbing {
             return;
         }
         if (slipped > 0) slipped--;
+        slippedNow = slipped > 0;
+        gripping = !holds.isEmpty();
+        climbLeft = (float) Math.max(0, 1 - climbed / PushRules.CLIMB);
+        pushLeftMain = (float) Math.max(0, 1 - spent.getOrDefault(HandType.MAIN, 0.0) / PushRules.BUDGET);
+        pushLeftOff = (float) Math.max(0, 1 - spent.getOrDefault(HandType.OFFHAND, 0.0) / PushRules.BUDGET);
         if (player.onGround() && standing >= PushRules.SETTLED) climbed = 0;
         else if (holds.isEmpty()) climbed = PushRules.climbed(climbed, 0, 0, false, player.onGround());
         if (!anchors.isEmpty() || !holds.isEmpty()) hang(player, type -> local.getPoseData().getHand(type).getPositionVec3());

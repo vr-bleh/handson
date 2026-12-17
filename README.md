@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.23.2)
+## Now (0.23.3)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how hard you push off surfaces. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
@@ -18,6 +18,8 @@ Not yet reviewed line by line.
   direction, so moving your arm moves you. Pulling yourself up 2 blocks tires your hands and they slip off. Hanging
   still by your arms rests them; standing on something restores them fully. Climbing and pushing stop short of a gap
   too low to stand in, instead of forcing you into a crawl.
+- **Stamina bars (for testing):** a small read-out above the hotbar. Top bar: climbing stamina (green free, yellow
+  gripping, red slipped). Below it: how much push each hand has left, left then right.
 - **Ships:** on its own, Hands On knows only the plain world. The add-on
   [Hands On: Aeronautics](https://github.com/vr-bleh/handson-aero) teaches it about Create Aeronautics ships (hanging
   from their handles, shoving them). Other add-ons can do the same through `ShipFrames`.
