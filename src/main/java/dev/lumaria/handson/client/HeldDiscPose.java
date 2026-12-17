@@ -59,7 +59,7 @@ final class HeldDiscPose extends VRHandItemPose {
 
     @Override
     public boolean canApplyPose(AbstractClientPlayer player, HandType hand, ItemStack stack) {
-        if (!stack.is(HandsOn.PLACEABLE)) return false;
+        if (!HandsOn.canBeObject(stack)) return false;
         if (justLetGo(hand, stack)) return true;
         // Tools are drawn as the game draws them, until they are held as an object: then the real item in the hand is
         // hidden, and the object is what is seen.

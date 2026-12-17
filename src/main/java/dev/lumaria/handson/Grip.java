@@ -142,7 +142,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
         // Still an item: drop one out of the hand.
         ItemStack held = player.getItemInHand(hand);
-        if (!held.is(HandsOn.PLACEABLE)) return;
+        if (!HandsOn.canBeObject(held)) return;
         HeldGrip grip = HeldGrip.byTheRim(dev.lumaria.handson.api.ObjectShape.of(held));
         Quaternionf handTurn = Hands.rotation(player, hand);
         Vec3 spot = seen(player) ? at.get() : Hands.isVR(player)
@@ -181,7 +181,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
     private void takeOut(ServerPlayer player, InteractionHand hand) {
         ItemStack held = player.getItemInHand(hand);
-        if (!held.is(HandsOn.PLACEABLE) || PhysicsEntity.inHand(player, hand) != null) return;
+        if (!HandsOn.canBeObject(held) || PhysicsEntity.inHand(player, hand) != null) return;
         HeldGrip grip = HeldGrip.byTheRim(dev.lumaria.handson.api.ObjectShape.of(held));
         HandsOn.place(player, held.split(1), Hands.position(player, hand), placed -> placed.hold(player, hand, grip));
     }

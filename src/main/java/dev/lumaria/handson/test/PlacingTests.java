@@ -74,7 +74,7 @@ public class PlacingTests {
         ServerPlayer player = player(helper, false);
         ItemEntity disc = player.drop(new ItemStack(Items.MUSIC_DISC_CAT), true);
         player.setShiftKeyDown(true);
-        ItemEntity dirt = player.drop(new ItemStack(Items.DIRT), true);
+        ItemEntity dirt = player.drop(new ItemStack(Items.PAPER), true);
         helper.assertTrue(disc != null && dirt != null, "a normal drop was taken over");
         helper.assertEntityNotPresent(HandsOn.PLACED_ITEM.get());
         helper.succeed();
@@ -278,11 +278,11 @@ public class PlacingTests {
     public static void gripRefusesWhatItShould(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
         PlacedItem placed = spawn(helper);
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIRT));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PAPER));
         new Grip(false, placed.getId()).apply(player);
         new Grip(false, Grip.LET_GO).apply(player);
         helper.assertTrue(!placed.isRemoved(), "grabbed with a full hand");
-        helper.assertTrue(player.getMainHandItem().is(Items.DIRT), "let go of an ordinary item");
+        helper.assertTrue(player.getMainHandItem().is(Items.PAPER), "let go of an ordinary item");
         helper.succeed();
     }
 
@@ -1338,6 +1338,34 @@ public class PlacingTests {
             helper.succeed();
         } finally {
             PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+        }
+    }
+
+    @GameTest(template = "empty")
+    public static void blocksFoodAndBowsAreObjectsButMenusAreNot(GameTestHelper helper) {
+        helper.assertTrue(HandsOn.canBeObject(new ItemStack(Items.DIRT)), "a block is not an object");
+        helper.assertTrue(HandsOn.canBeObject(new ItemStack(Items.APPLE)), "food is not an object");
+        helper.assertTrue(HandsOn.canBeObject(new ItemStack(Items.BOW)), "a bow is not an object");
+        helper.assertTrue(HandsOn.canBeObject(new ItemStack(Items.CROSSBOW)), "a crossbow is not an object");
+        helper.assertTrue(!HandsOn.canBeObject(new ItemStack(Items.PAPER)), "paper became an object");
+        helper.assertTrue(!HandsOn.canBeObject(new ItemStack(HandsOn.STATS_ITEM.get())), "the stats menu item became an object");
+        ServerPlayer player = player(helper, false);
+        PhysicsEntity.MIRROR_TEST_PLAYERS.add(player.getUUID());
+        try {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.COOKED_BEEF));
+            new Grip(false, Grip.TAKE_OUT).apply(player);
+            PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(held != null && held.isMirrored() && player.getMainHandItem().is(Items.COOKED_BEEF), "food not held with the real item");
+            // Eaten: the object goes with it.
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            helper.runAfterDelay(2, () -> {
+                helper.assertTrue(held.isRemoved() || held instanceof PlacedItem p && p.getItem().isEmpty(), "the eaten object is still there");
+                PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+                helper.succeed();
+            });
+        } catch (RuntimeException e) {
+            PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+            throw e;
         }
     }
 

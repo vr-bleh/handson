@@ -136,7 +136,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             // Used up (eaten, placed), or still on its way: wait.
             swapped.put(type, age + 1);
             if (age > 3 && PhysicsEntity.inHand(player, hand) == null) swapped.remove(type);
-        } else if (!using && age > 8 && item.is(HandsOn.PLACEABLE)) {
+        } else if (!using && age > 8 && HandsOn.canBeObject(item)) {
             send(new Grip(false, Grip.TAKE_OUT));
             swapped.remove(type);
         } else {
@@ -261,7 +261,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
 
         if (event.isPressEvent()) {
             if (Minecraft.getInstance().screen != null) return;
-            if (player.getItemInHand(mcHand).is(HandsOn.PLACEABLE)) {
+            if (HandsOn.canBeObject(player.getItemInHand(mcHand))) {
                 claimed.add(hand);
                 event.setCanceled(true);
                 send(new Grip(offhand, Grip.TAKE_OUT));

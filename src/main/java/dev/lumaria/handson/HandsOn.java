@@ -38,6 +38,21 @@ public class HandsOn {
     public static final TagKey<Item> PLACEABLE =
         TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(MODID, "placeable"));
 
+    /** Items that are never objects, whatever else says they are: the tag wins over everything. */
+    public static final TagKey<Item> NOT_OBJECTS =
+        TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(MODID, "not_objects"));
+
+    /**
+     * Whether an item can be a physical object: what the tag lists, and also every block, every food and every bow or
+     * crossbow, so that placing, eating and shooting work with a held object too.
+     */
+    public static boolean canBeObject(ItemStack stack) {
+        if (stack.isEmpty() || stack.is(NOT_OBJECTS)) return false;
+        return stack.is(PLACEABLE) || stack.getItem() instanceof net.minecraft.world.item.BlockItem
+            || stack.has(net.minecraft.core.component.DataComponents.FOOD)
+            || stack.getItem() instanceof net.minecraft.world.item.ProjectileWeaponItem;
+    }
+
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
 
     public static final DeferredRegister.DataComponents COMPONENTS =
@@ -84,7 +99,7 @@ public class HandsOn {
     static void onToss(ItemTossEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
         ItemStack stack = event.getEntity().getItem();
-        if (!stack.is(PLACEABLE)) return;
+        if (!canBeObject(stack)) return;
 
         Vec3 spot = ModList.get().isLoaded("visor") ? VisorHands.activeHandPosition(player) : null;
         if (spot == null) {

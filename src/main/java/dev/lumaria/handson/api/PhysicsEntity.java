@@ -233,14 +233,35 @@ public abstract class PhysicsEntity extends Entity {
         // The main hand is the selected hotbar slot. The other is the off hand slot, which in VR Visor keeps in a hotbar
         // slot the player picked; with none picked it throws away what is put there, so that has to be checked.
         int slot = hand == InteractionHand.MAIN_HAND ? inventory.selected : OFFHAND_SLOT;
-        if (mine.isEmpty() || mine.getCount() != 1 || !inventory.getItem(slot).isEmpty()) return;
+        if (mine.isEmpty() || mine.getCount() != 1) return;
+        if (!inventory.getItem(slot).isEmpty()) {
+            if (hand == InteractionHand.OFF_HAND) warnNoSlot(player, "the slot you chose for your left hand is not empty");
+            return;
+        }
         inventory.setItem(slot, mine.copy());
         if (inventory.getItem(slot).isEmpty()) {
             Profile.note("mirror: " + hand + " has nowhere to keep an item (no off hand slot chosen in Visor?)");
+            warnNoSlot(player);
             return;
         }
         mirrorSlot = slot;
         Profile.note("mirror start " + hand + " slot " + slot + " " + mine.getItem());
+    }
+
+    /** Temporary: tell the player why the real item did not appear in their left hand. At most every 10 seconds. */
+    private static final java.util.Map<UUID, Long> WARNED = new java.util.HashMap<>();
+
+    private void warnNoSlot(ServerPlayer player) {
+        warnNoSlot(player, "choose a hotbar slot for your left hand in Visor");
+    }
+
+    private void warnNoSlot(ServerPlayer player, String why) {
+        long now = player.level().getGameTime();
+        Long before = WARNED.get(player.getUUID());
+        if (before != null && now - before < 200) return;
+        WARNED.put(player.getUUID(), now);
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+            "Hands On: the item is not in your left hand: " + why), true);
     }
 
     /** The inventory index of the off hand. */

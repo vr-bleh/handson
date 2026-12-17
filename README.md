@@ -4,7 +4,10 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.30.2)
+## Now (0.31.0)
+- **Blocks, food and bows are objects too:** every block, every food and every bow or crossbow can be grabbed like a tool
+  (the tag `handson:not_objects` removes any item from that, and holds the Stats menu item). With a free left-hand slot
+  chosen in Visor, the real item is in that hand too. If the left hand has no slot, an action-bar message says so.
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how fast climbing pulls you. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
