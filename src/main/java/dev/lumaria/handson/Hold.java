@@ -84,7 +84,8 @@ public record Hold(int which, boolean holding, Optional<BlockPos> handle, float 
         }
     }
 
-    private void apply(ServerPlayer player) {
+    /** Server: take what a player says their hand is doing. */
+    public void apply(ServerPlayer player) {
         if (which < 0 || which > LOOKING) return;
         Set<Integer> hands = HOLDING.computeIfAbsent(player.getUUID(), key -> new java.util.HashSet<>());
         if (holding && player.isAlive() && !player.isSpectator()) hands.add(which);

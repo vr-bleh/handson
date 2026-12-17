@@ -99,18 +99,31 @@ public record Stats(int speed, int strength) implements CustomPacketPayload {
     private static void registerPayload(RegisterPayloadHandlersEvent event) {
         event.registrar("1").optional().playBidirectional(TYPE, STREAM_CODEC, (stats, context) -> {
             if (context.player() instanceof ServerPlayer player) {
-                player.setData(ATTACHMENT, stats);
-                refresh(player);
+                apply(player, stats);
             } else {
                 mine = stats;
             }
         });
     }
 
+    /** Never above what the server allows. */
+    public Stats capped() {
+        int most = HandsConfig.maxStat;
+        return speed <= most && strength <= most ? this : new Stats(Math.min(speed, most), Math.min(strength, most));
+    }
+
+    /** Server: a player's new stats, held to the server's limit. */
+    public static void apply(ServerPlayer player, Stats stats) {
+        player.setData(ATTACHMENT, stats.capped());
+        refresh(player);
+    }
+
     /** Apply the stats to the player and tell their game. */
     private static void refresh(Player entity) {
         if (!(entity instanceof ServerPlayer player)) return;
-        Stats stats = of(player);
+        Stats stats = of(player).capped();
+        // A limit lowered since they set theirs takes effect when they next join.
+        if (!stats.equals(of(player))) player.setData(ATTACHMENT, stats);
         AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed != null) {
             speed.addOrUpdateTransientModifier(new AttributeModifier(SPEED_MODIFIER, stats.speedScale() - 1,

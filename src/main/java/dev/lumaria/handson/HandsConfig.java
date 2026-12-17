@@ -1,0 +1,44 @@
+package dev.lumaria.handson;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+import net.neoforged.fml.loading.FMLPaths;
+
+/** The server's settings, in {@code config/handson.properties}. */
+public final class HandsConfig {
+    /** The highest Speed or Strength anyone may set for themselves, 1 to 10. Lower it on a server with strangers. */
+    public static volatile int maxStat = Stats.MAX;
+
+    private HandsConfig() {}
+
+    static void load() {
+        Path file = FMLPaths.CONFIGDIR.get().resolve("handson.properties");
+        Properties properties = new Properties();
+        if (Files.exists(file)) {
+            try (InputStream in = Files.newInputStream(file)) {
+                properties.load(in);
+            } catch (IOException | IllegalArgumentException e) {
+                // Unreadable: the defaults are used, and the file is left for the owner to fix.
+            }
+        }
+        maxStat = Math.max(Stats.MIN, Math.min(Stats.MAX, parse(properties.getProperty("maxStat"), Stats.MAX)));
+        properties.setProperty("maxStat", Integer.toString(maxStat));
+        try (OutputStream out = Files.newOutputStream(file)) {
+            properties.store(out, "Hands On. maxStat: the highest Speed or Strength a player may set, 1 to 10.");
+        } catch (IOException e) {
+            // A read-only config folder is not worth stopping the game for.
+        }
+    }
+
+    private static int parse(String text, int fallback) {
+        try {
+            return text == null ? fallback : Integer.parseInt(text.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+}

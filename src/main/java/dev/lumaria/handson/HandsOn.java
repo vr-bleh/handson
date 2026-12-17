@@ -65,6 +65,7 @@ public class HandsOn {
             .build());
 
     public HandsOn(IEventBus modBus) {
+        HandsConfig.load();
         ENTITIES.register(modBus);
         COMPONENTS.register(modBus);
         ITEMS.register(modBus);

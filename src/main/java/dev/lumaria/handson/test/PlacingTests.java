@@ -2,6 +2,11 @@ package dev.lumaria.handson.test;
 
 import dev.lumaria.handson.Flight;
 import dev.lumaria.handson.Grip;
+import dev.lumaria.handson.Hold;
+import dev.lumaria.handson.HandsConfig;
+import dev.lumaria.handson.Ships;
+import dev.lumaria.handson.Stats;
+import dev.lumaria.handson.Surfaces;
 import dev.lumaria.handson.Hands;
 import dev.lumaria.handson.api.PhysicsEntity;
 import dev.lumaria.handson.HandsOn;
@@ -977,5 +982,107 @@ public class PlacingTests {
             helper.assertTrue(dev.lumaria.handson.Eject.pendingStops(helper.getLevel(), helper.absolutePos(BOX)) > 0, "no stop on breaking");
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void statsScaleAndStayInRange(GameTestHelper helper) {
+        helper.assertTrue(Math.abs(Stats.DEFAULT.speedScale() - 1.0) < 1.0e-9, "normal speed is not 1");
+        helper.assertTrue(Math.abs(Stats.DEFAULT.strengthScale() - 1.0) < 1.0e-9, "normal strength is not 1");
+        helper.assertTrue(Math.abs(new Stats(10, 10).strengthScale() - 16) < 0.01, "strength 10 should be 16 times");
+        helper.assertTrue(Math.abs(new Stats(1, 1).strengthScale() - 0.1) < 0.02, "strength 1 should be a tenth");
+        Stats wild = new Stats(99, -5);
+        helper.assertTrue(wild.speed() == 10 && wild.strength() == 1, "out of range stats were not held: " + wild);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aServerLimitCapsStatsAndSpeed(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        int before = HandsConfig.maxStat;
+        try {
+            HandsConfig.maxStat = 7;
+            Stats.apply(player, new Stats(10, 10));
+            helper.assertTrue(Stats.of(player).equals(new Stats(7, 7)), "not held to 7: " + Stats.of(player));
+            var speed = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            helper.assertTrue(speed.getModifiers().stream().anyMatch(m -> m.id().getPath().equals("speed_stat")
+                && Math.abs(m.amount() - (new Stats(7, 7).speedScale() - 1)) < 1.0e-9), "speed not applied from the capped value");
+            HandsConfig.maxStat = 10;
+            Stats.apply(player, new Stats(3, 9));
+            helper.assertTrue(Stats.of(player).equals(new Stats(3, 9)), "lost their own settings: " + Stats.of(player));
+        } finally {
+            HandsConfig.maxStat = before;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void holdingAHandStopsFallDamageOnlyWhileHeld(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        new Hold(0, true, Optional.empty()).apply(player);
+        player.fallDistance = 6;
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+        helper.assertTrue(player.fallDistance == 0, "still counting a fall while holding");
+        new Hold(0, false, Optional.empty()).apply(player);
+        player.fallDistance = 6;
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+        helper.assertTrue(player.fallDistance == 6, "let go but still safe");
+        // Nonsense hands are ignored, and do not make anyone fall-proof.
+        new Hold(9, true, Optional.empty()).apply(player);
+        new Hold(-1, true, Optional.empty()).apply(player);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+        helper.assertTrue(player.fallDistance == 6, "a made-up hand made them fall-proof");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void withoutShipsEverythingIsPlainBlocks(GameTestHelper helper) {
+        floor(helper);
+        helper.assertTrue(Ships.frames() == null, "a ship plug-in is already registered");
+        Vec3 onTop = helper.absoluteVec(new Vec3(2.5, 2.04, 2.5));
+        Ships.Anchor anchor = Ships.find(helper.getLevel(), onTop, 0.1);
+        helper.assertTrue(anchor != null && anchor.ship() == null && anchor.handle() == null, "no plain surface found: " + anchor);
+        helper.assertTrue(Ships.find(helper.getLevel(), helper.absoluteVec(new Vec3(2.5, 3.5, 2.5)), 0.1) == null, "found one in the air");
+        helper.assertTrue(Ships.world(helper.getLevel(), anchor).distanceTo(onTop) < 1.0e-9, "plain anchor moved");
+        helper.assertTrue(!Ships.standingOn(helper.makeMockServerPlayerInLevel(), java.util.UUID.randomUUID()), "standing on a ship that is not there");
+        helper.assertTrue(Ships.handle(helper.getLevel(), helper.absolutePos(new BlockPos(2, 1, 2))).ship() == null, "a ship from nowhere");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aShipPlugInIsAskedAboutHandles(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        java.util.List<String> asked = new java.util.ArrayList<>();
+        Ships.use(new dev.lumaria.handson.api.ShipFrames() {
+            public Ships.Anchor find(net.minecraft.world.level.Level l, Vec3 hand, double r) { return null; }
+            public java.util.UUID shipAt(net.minecraft.world.level.Level l, BlockPos p) { return null; }
+            public Vec3 world(net.minecraft.world.level.Level l, java.util.UUID s, Vec3 v) { return v; }
+            public Vec3 local(net.minecraft.world.level.Level l, java.util.UUID s, Vec3 v) { return v; }
+            public boolean standingOn(net.minecraft.world.entity.Entity e, java.util.UUID s) { return false; }
+            public void holdHandle(ServerPlayer p, InteractionHand h, BlockPos handle, float reach) {
+                asked.add(h + " " + (handle == null ? "let go" : "held") + " " + reach);
+            }
+        });
+        try {
+            new Hold(1, true, Optional.of(BlockPos.ZERO)).apply(player);
+            new Hold(3, true, Optional.empty(), 1.8f).apply(player);
+            // The pushing hand (2) is nothing to do with ships.
+            new Hold(2, true, Optional.empty()).apply(player);
+            helper.assertTrue(asked.size() == 2, "asked " + asked);
+            helper.assertTrue(asked.get(0).startsWith("OFF_HAND"), "wrong hand: " + asked.get(0));
+            // A made-up block is not a handle, so it is not passed on as one.
+            helper.assertTrue(asked.get(0).contains("let go"), "an ordinary block was treated as a handle: " + asked.get(0));
+            helper.assertTrue(asked.get(1).startsWith("MAIN_HAND") && asked.get(1).endsWith("1.8"), "reach lost: " + asked.get(1));
+        } finally {
+            Ships.use(null);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void surfacesFindSolidBlocksAndNotAir(GameTestHelper helper) {
+        floor(helper);
+        helper.assertTrue(Surfaces.touch(helper.getLevel(), helper.absoluteVec(new Vec3(2.5, 2.05, 2.5)), 0.1) != null, "missed the floor");
+        helper.assertTrue(Surfaces.touch(helper.getLevel(), helper.absoluteVec(new Vec3(2.5, 4.5, 2.5)), 0.1) == null, "touched the air");
+        helper.succeed();
     }
 }
