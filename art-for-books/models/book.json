@@ -1,5 +1,5 @@
 {
-  "credit": "Hands On: the book object, 4 wide, 6 high, 6 deep; the pages are set in 1 pixel from the open side.",
+  "credit": "Hands On: the book object (UV laid out by the author in Blockbench); 4 wide, 6 high, 6 deep.",
   "texture_size": [
     64,
     48
@@ -8,7 +8,6 @@
     "sheet": "handson:block/book/books",
     "particle": "handson:block/book/books"
   },
-  "display": {},
   "elements": [
     {
       "name": "cover_left",
@@ -23,12 +22,12 @@
         11
       ],
       "faces": {
-        "west": {
+        "north": {
           "uv": [
+            3.25,
             2.0,
-            0.0,
             3.5,
-            2.0
+            4.0
           ],
           "texture": "#sheet",
           "tintindex": 0
@@ -36,19 +35,9 @@
         "east": {
           "uv": [
             2.0,
-            0.0,
+            4.0,
             3.5,
-            2.0
-          ],
-          "texture": "#sheet",
-          "tintindex": 0
-        },
-        "north": {
-          "uv": [
-            2.0,
-            0.0,
-            2.25,
-            2.0
+            6.0
           ],
           "texture": "#sheet",
           "tintindex": 0
@@ -63,15 +52,34 @@
           "texture": "#sheet",
           "tintindex": 0
         },
-        "up": {
+        "west": {
           "uv": [
             2.0,
             0.0,
-            2.25,
+            3.5,
             2.0
           ],
           "texture": "#sheet",
           "tintindex": 0
+        },
+        "up": {
+          "uv": [
+            2.25,
+            2.0,
+            2.5,
+            4.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "down": {
+          "uv": [
+            1.75,
+            4.0,
+            2.0,
+            6.0
+          ],
+          "texture": "#sheet"
         }
       }
     },
@@ -88,31 +96,21 @@
         11
       ],
       "faces": {
+        "north": {
+          "uv": [
+            3.0,
+            2.0,
+            3.25,
+            4.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
         "east": {
           "uv": [
             0.0,
             2.0,
             1.5,
-            4.0
-          ],
-          "texture": "#sheet",
-          "tintindex": 0
-        },
-        "west": {
-          "uv": [
-            0.0,
-            2.0,
-            1.5,
-            4.0
-          ],
-          "texture": "#sheet",
-          "tintindex": 0
-        },
-        "north": {
-          "uv": [
-            0.0,
-            2.0,
-            0.25,
             4.0
           ],
           "texture": "#sheet",
@@ -128,15 +126,34 @@
           "texture": "#sheet",
           "tintindex": 0
         },
-        "up": {
+        "west": {
           "uv": [
             0.0,
+            4.0,
+            1.5,
+            6.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "up": {
+          "uv": [
+            1.5,
             2.0,
-            0.25,
+            1.75,
             4.0
           ],
           "texture": "#sheet",
           "tintindex": 0
+        },
+        "down": {
+          "uv": [
+            1.5,
+            6.0,
+            1.75,
+            4.0
+          ],
+          "texture": "#sheet"
         }
       }
     },
@@ -153,6 +170,15 @@
         11
       ],
       "faces": {
+        "north": {
+          "uv": [
+            2.5,
+            3.6667,
+            3.0,
+            4.0
+          ],
+          "texture": "#sheet"
+        },
         "south": {
           "uv": [
             0.25,
@@ -165,13 +191,22 @@
         },
         "up": {
           "uv": [
+            1.75,
+            2.0,
+            2.25,
+            2.3333
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "down": {
+          "uv": [
             0.25,
             0.0,
             0.75,
             0.3333
           ],
-          "texture": "#sheet",
-          "tintindex": 0
+          "texture": "#sheet"
         }
       }
     },
@@ -197,24 +232,6 @@
           ],
           "texture": "#sheet"
         },
-        "up": {
-          "uv": [
-            1.75,
-            2.0,
-            2.25,
-            3.3333
-          ],
-          "texture": "#sheet"
-        },
-        "down": {
-          "uv": [
-            2.75,
-            2.0,
-            3.25,
-            3.3333
-          ],
-          "texture": "#sheet"
-        },
         "east": {
           "uv": [
             1.0,
@@ -230,6 +247,24 @@
             0.0,
             1.25,
             0.3333
+          ],
+          "texture": "#sheet"
+        },
+        "up": {
+          "uv": [
+            1.25,
+            0.6667,
+            1.75,
+            2.0
+          ],
+          "texture": "#sheet"
+        },
+        "down": {
+          "uv": [
+            1.25,
+            0.3333,
+            1.75,
+            1.6666
           ],
           "texture": "#sheet"
         }

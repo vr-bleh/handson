@@ -1,8 +1,8 @@
 {
-  "_readme": "How book objects look. Each style picks a model (assets/handson/models/book/*.json, edit them in Blockbench) and a cell of the picture (textures/block/book/books.png, cells are 16x12 pixels, [column,row]); a model's pixels always point into cell [0,0] and a style with another cell shifts them there. 'tint' multiplies every face of the model that has \"tintindex\": 0. An enchanted book uses the colour of its enchantment (first one, highest level) from 'enchantments' as its tint. draw_offset_px moves only how it is drawn (x sideways, y up, z towards the spine). Models are in 16ths of a block around the middle (8,8,8); the spine faces south (+z).",
+  "_readme": "How book objects look. Each style picks a model (assets/handson/models/book/*.json, made in Blockbench) and a cell of the picture (textures/block/book/books.png, cells are 16x24 pixels, [column,row]); a model's pixels always point into cell [0,0] and a style with another cell shifts them there. Cell [0,0] is grey where the model has tintindex 0 (the covers) so it can be coloured: 'tint' multiplies those faces, and an enchanted book uses the colour of its enchantment (first one, highest level) from 'enchantments'. The pages keep their own colour. Cell [1,0] is the author's own green book, used as it is. draw_offset_px moves only how it is drawn (x sideways, y up, z towards the spine). Models are in 16ths of a block around the middle (8,8,8); the spine faces south (+z).",
   "cell_px": [
     16,
-    12
+    24
   ],
   "draw_offset_px": [
     0,
@@ -15,38 +15,42 @@
       "cell": [
         0,
         0
-      ]
+      ],
+      "tint": "#a06a38"
     },
     "minecraft:writable_book": {
       "cell": [
-        1,
+        0,
         0
-      ]
+      ],
+      "tint": "#4a3a34"
     },
     "minecraft:written_book": {
       "cell": [
-        2,
+        0,
         0
-      ]
+      ],
+      "tint": "#c04646"
     },
     "minecraft:knowledge_book": {
       "cell": [
-        3,
+        1,
         0
       ]
     },
     "minecraft:enchanted_book": {
       "cell": [
         0,
-        1
+        0
       ],
       "tint": "#9b6bff"
     },
     "default": {
       "cell": [
-        1,
-        1
-      ]
+        0,
+        0
+      ],
+      "tint": "#9a9aa8"
     }
   },
   "enchantments": {
