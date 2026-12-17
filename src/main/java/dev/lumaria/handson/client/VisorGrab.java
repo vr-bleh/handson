@@ -347,14 +347,12 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
         BlockPos pos = dev.lumaria.handson.Sockets.topSocketAt(player.level(), hand);
         if (pos == null) return null;
-        ItemStack inside = ItemStack.EMPTY;
-        if (player.level().getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.LecternBlockEntity lectern) {
-            inside = lectern.getBook();
-        } else if (player.level().getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.DecoratedPotBlockEntity pot) {
-            inside = pot.getTheItem();
-        }
-        if (inside.isEmpty() || !HandsOn.canBeObject(inside)) return null;
-        VisorFrame.Frame way = visorWay(player, type, inside);
+        // Neither a lectern's book nor a pot's contents are sent to this computer: the lectern says only whether it has a
+        // book, and a pot says nothing, so the server decides what comes out.
+        var state = player.level().getBlockState(pos);
+        boolean lectern = state.is(net.minecraft.world.level.block.Blocks.LECTERN);
+        if (lectern && !state.getValue(net.minecraft.world.level.block.LecternBlock.HAS_BOOK)) return null;
+        VisorFrame.Frame way = lectern ? visorWay(player, type, new ItemStack(net.minecraft.world.item.Items.BOOK)) : null;
         if (way == null) return new Grip(offhand, Grip.FROM_TOP);
         return new Grip(offhand, Grip.FROM_TOP, new Vector3f(), new Vector3f(), Optional.of(new Vec3(way.offset())),
             way.turn(), way.scale(), true);
@@ -366,13 +364,13 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         if (local == null || local.getPoseData() == null) return null;
         Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
         var where = dev.lumaria.handson.Sockets.shelfSlotAt(player.level(), hand);
-        if (where == null || !(player.level().getBlockEntity(where.pos())
-                instanceof net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity shelf)) {
+        if (where == null) return null;
+        // This computer is not told what the shelf holds, only which slots are full (that is all the game draws).
+        var state = player.level().getBlockState(where.pos());
+        if (!state.getValue(net.minecraft.world.level.block.ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES.get(where.slot()))) {
             return null;
         }
-        ItemStack book = shelf.getItem(where.slot());
-        if (book.isEmpty() || !HandsOn.canBeObject(book)) return null;
-        VisorFrame.Frame way = visorWay(player, type, book);
+        VisorFrame.Frame way = visorWay(player, type, new ItemStack(net.minecraft.world.item.Items.BOOK));
         if (way == null) return new Grip(offhand, Grip.FROM_SHELF);
         return new Grip(offhand, Grip.FROM_SHELF, new Vector3f(), new Vector3f(), Optional.of(new Vec3(way.offset())),
             way.turn(), way.scale(), true);

@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.35.0)
+## Now (0.35.1)
 - **Lecterns and decorated pots (step C):** let go of a book above a lectern and it goes on it; let go of anything above a decorated
   pot and it goes in (stacking like the game, one at a time). A free hand over the lectern's book, or into the pot, takes
   one out as a held object.
