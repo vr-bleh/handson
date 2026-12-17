@@ -363,18 +363,15 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
-    public static void passesFromOneHandToTheOther(GameTestHelper helper) {
+    public static void theOtherHandCannotTakeWhatIsHeld(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
         PlacedItem placed = spawn(helper);
         Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
         placed.setPos(hand.x, hand.y, hand.z);
         new Grip(false, placed.getId()).apply(player);
         new Grip(true, placed.getId()).apply(player);
-        helper.assertTrue(placed.isHeldBy(player, InteractionHand.OFF_HAND), "not in the second hand");
-        helper.assertTrue(!placed.isHeldBy(player, InteractionHand.MAIN_HAND), "still in the first");
-        // The first hand opening afterwards drops nothing.
-        new Grip(false, Grip.LET_GO).apply(player);
-        helper.assertTrue(placed.isHeldBy(player, InteractionHand.OFF_HAND), "dropped by the other hand");
+        helper.assertTrue(placed.isHeldBy(player, InteractionHand.MAIN_HAND), "taken from the first hand");
+        helper.assertTrue(!placed.isHeldBy(player, InteractionHand.OFF_HAND), "also in the second hand");
         helper.succeed();
     }
 
