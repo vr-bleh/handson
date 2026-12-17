@@ -1538,12 +1538,12 @@ public class PlacingTests {
         Vec3 inSlot = dev.lumaria.handson.Sockets.bookCentre(at, 2, net.minecraft.core.Direction.NORTH);
         helper.assertTrue(held.position().distanceTo(inSlot) < 0.01, "not in the slot to begin with");
         // Pull the hand back out of the shelf a little: the book follows along the slot, straight.
-        helper.runAfterDelay(2, () -> player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.9, 0f, 0f));
+        helper.runAfterDelay(2, () -> player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.8, 0f, 0f));
         helper.runAfterDelay(5, () -> {
             helper.assertTrue(held.isGuided(), "freed too early");
             helper.assertTrue(Math.abs(held.getX() - inSlot.x) < 0.01 && Math.abs(held.getY() - inSlot.y) < 0.01,
                 "it left the line of the slot");
-            helper.assertTrue(held.getZ() < inSlot.z - 0.2 && held.getZ() > inSlot.z - 0.4, "it did not follow: " + (held.getZ() - inSlot.z));
+            helper.assertTrue(held.getZ() < inSlot.z - 0.1 && held.getZ() > inSlot.z - 0.3, "it did not follow: " + (held.getZ() - inSlot.z));
             // Pull it right out: it is held where it is.
             player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 1.3, 0f, 0f);
         });
@@ -1571,8 +1571,8 @@ public class PlacingTests {
             helper.assertTrue(held instanceof PlacedItem, "nothing taken from slot " + slot);
             PlacedItem book = (PlacedItem) held;
             helper.assertTrue(book.bookType() == slot, "slot " + slot + " gave type " + book.bookType());
-            helper.assertTrue(Math.abs(book.shape().halfHeight() - heights[slot] / 32.0) < 1e-9,
-                "slot " + slot + " gave a book " + book.shape().halfHeight() * 32 + " high");
+            helper.assertTrue(Math.abs(book.shape().halfHeight() - heights[slot] / 64.0) < 1e-9,
+                "slot " + slot + " gave a book " + book.shape().halfHeight() * 64 + " high");
             new Grip(false, Grip.LET_GO).apply(player);
             helper.assertTrue(shelf.getItem(slot).is(Items.BOOK), "the book did not go back into slot " + slot);
         }
@@ -1671,13 +1671,13 @@ public class PlacingTests {
     public static void booksAreBoxesTheSizeOfAShelfBook(GameTestHelper helper) {
         var shape = dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.ENCHANTED_BOOK));
         helper.assertTrue(shape.kind() == dev.lumaria.handson.api.ObjectShape.Kind.BOOK, "a book is not a book: " + shape.kind());
-        helper.assertTrue(Math.abs(shape.halfWidth() - 0.125) < 1e-9 && Math.abs(shape.halfHeight() - 0.1875) < 1e-9
-            && Math.abs(shape.halfThick() - 0.1875) < 1e-9, "not the size of a shelf book");
+        helper.assertTrue(Math.abs(shape.halfWidth() - 0.0625) < 1e-9 && Math.abs(shape.halfHeight() - 0.09375) < 1e-9
+            && Math.abs(shape.halfThick() - 0.09375) < 1e-9, "not half the size of a shelf book");
         helper.assertTrue(shape.makeBody().boxy, "not a box");
         PlacedItem placed = spawn(helper);
         placed.setItem(new ItemStack(Items.BOOK));
         placed.setVisorSize(0.3f);
-        helper.assertTrue(Math.abs(placed.shape().size() - 1f) < 1e-6, "the hand's size changed a book");
+        helper.assertTrue(Math.abs(placed.shape().size() - 0.5f) < 1e-6, "the hand's size changed a book");
         helper.succeed();
     }
 

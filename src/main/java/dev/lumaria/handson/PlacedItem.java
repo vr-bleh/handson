@@ -153,7 +153,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     private Vec3 pullFrom = Vec3.ZERO, pullOut = Vec3.ZERO, pullHand = Vec3.ZERO;
     private final Quaternionf pullTurn = new Quaternionf();
     /** How far out it has to come, along the slot, to be clear of the shelf: the book's depth and then some. */
-    private static final double CLEAR = 0.38;
+    private static final double CLEAR = 0.3;
 
     /** Start pulling a book out of a slot with the hand that holds it. */
     public void beginPull(BlockPos shelfPos, int slot, net.minecraft.core.Direction facing, Vec3 from, Vec3 handAt) {

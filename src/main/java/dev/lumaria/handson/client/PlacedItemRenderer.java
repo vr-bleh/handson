@@ -113,6 +113,8 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
         var buffer = buffers.getBuffer(RenderType.entityCutout(TextureAtlas.LOCATION_BLOCKS));
         pose.pushPose();
         pose.translate(shift[0], shift[1], shift[2]);
+        float scale = dev.lumaria.handson.api.ObjectShape.BOOK_SCALE;
+        pose.scale(scale, scale, scale);
         // A block model is drawn in the block around (0.5, 0.5, 0.5); this object's middle is that point.
         pose.translate(-0.5f, -0.5f, -0.5f);
         var last = pose.last();

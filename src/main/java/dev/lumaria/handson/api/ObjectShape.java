@@ -28,6 +28,9 @@ import org.joml.Vector3f;
 public record ObjectShape(Kind kind, float size, double halfWidth, double halfHeight, double halfThick, float shift) {
     public enum Kind { DISC, TOOL, BLOCK, SMALL, BOOK }
 
+    /** A book object is this much of the size of a book in a shelf (those are 4 by 6 by 6 sixteenths of a block, which is big in the hand). */
+    public static final float BOOK_SCALE = 0.5f;
+
     public static final ObjectShape DISC = new ObjectShape(Kind.DISC, HandsOn.DISC_SIZE, HandsOn.DISC_SIZE * 15 / 32.0,
         HandsOn.DISC_SIZE * 10 / 32.0, HandsOn.DISC_SIZE * 0.04, 1f / 32f);
     /** A tool or weapon: a flat plate about half a block across. */
@@ -38,12 +41,12 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
     public static final ObjectShape BLOCK = new ObjectShape(Kind.BLOCK, 0.6f, 0.14, 0.14, 0.14, 0f);
 
     /** A book as the chiseled bookshelf has it: 4 across, 6 high and 6 deep sixteenths of a block, drawn as a box. */
-    public static final ObjectShape BOOK = new ObjectShape(Kind.BOOK, 1f, 0.125, 0.1875, 0.1875, 0f);
+    public static final ObjectShape BOOK = new ObjectShape(Kind.BOOK, BOOK_SCALE, 0.125 * BOOK_SCALE, 0.1875 * BOOK_SCALE, 0.1875 * BOOK_SCALE, 0f);
 
     /** The six books of a chiseled bookshelf: the short ones are 5 sixteenths high (types 0 and 4), the rest 6. */
     public static ObjectShape book(int type) {
         int height = type == 0 || type == 4 ? 5 : 6;
-        return new ObjectShape(Kind.BOOK, 1f, 0.125, height / 32.0, 0.1875, 0f);
+        return new ObjectShape(Kind.BOOK, BOOK_SCALE, 0.125 * BOOK_SCALE, height / 32.0 * BOOK_SCALE, 0.1875 * BOOK_SCALE, 0f);
     }
 
     private static ObjectShape flat(Kind kind, float size) {

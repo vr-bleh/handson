@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.39.0)
+## Now (0.39.1)
 - **Six kinds of book:** like the six books of a chiseled bookshelf (a short teal one and a short brown one, a wide red-and-gold
   band on teal and blue, one thin gold band on green, a high one on pink, none on purple). A book pulled from a slot is
   that slot's kind (and height, for collisions); any other book is one of the six by its identity. The kind is the column
