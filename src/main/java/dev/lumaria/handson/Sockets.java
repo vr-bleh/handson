@@ -140,8 +140,10 @@ public final class Sockets {
     public static Vec3 bookCentre(BlockPos pos, int slot, net.minecraft.core.Direction facing) {
         // Seen from the front, left to right; the slot's row is the top (0 to 2) or the bottom (3 to 5).
         double across = new double[] {0.1875, 0.5, 0.8125}[slot % 3];
-        // The books of the six slots are not all the same height, so their middles are not either (sixteenths: 11.5, 12, 12, 4, 3.5, 4).
-        double up = new double[] {11.5, 12, 12, 4, 3.5, 4}[slot] / 16.0;
+        // Each book stands on the board of its row: the top row on y = 9, the bottom row on y = 1 (sixteenths), and the
+        // books are 2.5 or 3 high at the size of a book object, so their middles are half that above the board.
+        double[] height = {2.5, 3, 3, 3, 2.5, 3};
+        double up = ((slot < 3 ? 9 : 1) + height[slot] / 2) / 16.0;
         double in = 0.1875;
         return switch (facing) {
             case NORTH -> new Vec3(pos.getX() + 1 - across, pos.getY() + up, pos.getZ() + in);

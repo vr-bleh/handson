@@ -4,7 +4,11 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.39.1)
+## Now (0.40.0)
+- **The shelf has its own books:** the mod replaces the chiseled bookshelf's model (real recesses) and the six slot books
+  with the same small books as the objects (same six kinds, colours, and size), standing on the boards. The "Better
+  Bookshelves 3D" pack is no longer needed (switch it off: it would override these). Next: books that rest in the shelf as objects
+  and count towards its redstone signal.
 - **Six kinds of book:** like the six books of a chiseled bookshelf (a short teal one and a short brown one, a wide red-and-gold
   band on teal and blue, one thin gold band on green, a high one on pink, none on purple). A book pulled from a slot is
   that slot's kind (and height, for collisions); any other book is one of the six by its identity. The kind is the column
