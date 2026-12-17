@@ -1,5 +1,7 @@
 package dev.lumaria.handson.client;
 
+import java.util.Set;
+import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.SoundType;
@@ -49,6 +51,7 @@ final class Climbing {
     /** Holds taken on a rough wall, where the hand was when it gripped. */
     private final Map<HandType, Vec3> holds = new EnumMap<>(HandType.class);
     /** What each held block sounds like, for the grab and for the slip. */
+    private final Set<HandType> easy = EnumSet.noneOf(HandType.class);
     private final Map<HandType, SoundType> gripSounds = new EnumMap<>(HandType.class);
     /** How much of the climbing stamina is spent (blocks gained), and how long the hands stay slipped. */
     private double climbed;
@@ -92,6 +95,8 @@ final class Climbing {
         holds.put(type, touching);
         BlockPos cell = Holds.surfaceCell(player.level(), touching, back.normalize());
         if (cell != null) {
+            if (Holds.effortless(player.level(), cell)) easy.add(type);
+            else easy.remove(type);
             SoundType sound = player.level().getBlockState(cell).getSoundType();
             gripSounds.put(type, sound);
             // The hand taking hold: a short knock of whatever it grabbed.
@@ -114,7 +119,10 @@ final class Climbing {
 
     /** Let go. False if the hand was not holding anything. */
     boolean release(HandType type) {
-        if (holds.remove(type) != null) return true;
+        if (holds.remove(type) != null) {
+            easy.remove(type);
+            return true;
+        }
         if (anchors.remove(type) == null) return false;
         PacketDistributor.sendToServer(new Hold(type == HandType.OFFHAND ? 1 : 0, false, Optional.empty()));
         return true;
@@ -168,7 +176,8 @@ final class Climbing {
                 }
                 pull = pull.add(hold.subtract(controller));
                 pulling++;
-                gripping++;
+                // A ladder or vine is made for climbing: it never tires the hands.
+                if (!easy.contains(type)) gripping++;
                 continue;
             }
             Ships.Anchor anchor = anchors.get(type);
@@ -188,6 +197,10 @@ final class Climbing {
         pull = pull.scale(1.0 / pulling);
         double fastest = FASTEST * Stats.mine().speedScale();
         if (pull.length() > fastest) pull = pull.scale(fastest / pull.length());
+        if (gripping == 0 && !holds.isEmpty()) {
+            // Only on ladders and vines: the hands rest, whatever else they were doing.
+            climbed = ClimbRules.climbed(climbed, 0, holds.size(), true, player.onGround());
+        }
         if (gripping > 0) {
             // Pulling yourself up tires the hands; hanging still, held by the arms, rests them.
             // "Still" is loose: a hand pressed into the wall or a shaky controller must not count as moving.

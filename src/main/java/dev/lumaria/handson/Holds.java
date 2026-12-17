@@ -58,6 +58,11 @@ public final class Holds {
         return null;
     }
 
+    /** Ladders, vines and the like: things made to be climbed, which never tire the hands. */
+    public static boolean effortless(Level level, BlockPos cell) {
+        return level.getBlockState(cell).is(net.minecraft.tags.BlockTags.CLIMBABLE);
+    }
+
     private static boolean full(Level level, BlockPos pos) {
         return level.getBlockState(pos).isCollisionShapeFullBlock(level, pos);
     }

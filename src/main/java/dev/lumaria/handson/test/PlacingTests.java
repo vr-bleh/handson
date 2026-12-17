@@ -1131,6 +1131,11 @@ public class PlacingTests {
         helper.assertTrue(dev.lumaria.handson.Holds.rough(level, at, wall), "cobblestone was not a hold");
         helper.setBlock(new BlockPos(2, 2, 3), Blocks.CHAIN);
         helper.assertTrue(dev.lumaria.handson.Holds.rough(level, at, wall), "a chain was not a hold");
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.LADDER);
+        helper.assertTrue(dev.lumaria.handson.Holds.effortless(level, helper.absolutePos(new BlockPos(2, 2, 3))), "a ladder tires the hands");
+        helper.setBlock(new BlockPos(2, 2, 3), Blocks.VINE);
+        helper.assertTrue(dev.lumaria.handson.Holds.effortless(level, helper.absolutePos(new BlockPos(2, 2, 3))), "vines tire the hands");
+        helper.assertTrue(!dev.lumaria.handson.Holds.effortless(level, helper.absolutePos(new BlockPos(2, 1, 3))), "stone counted as effortless");
         helper.setBlock(new BlockPos(2, 2, 3), Blocks.OAK_LOG);
         helper.assertTrue(dev.lumaria.handson.Holds.rough(level, at, wall), "a log was not a hold");
         // Slippery wins, even next to a gap.
