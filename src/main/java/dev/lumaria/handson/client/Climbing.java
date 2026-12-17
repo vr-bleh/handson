@@ -166,6 +166,7 @@ final class Climbing {
             }
         }
         // Gravity is taken off again after the move, so this is exactly how far they go.
+        pull = standing(player, pull);
         player.setDeltaMovement(pull);
         player.resetFallDistance();
     }
@@ -262,8 +263,24 @@ final class Climbing {
         Vec3 move = sum.scale(1.0 / pressing);
         if (move.length() > fastest) move = move.scale(fastest / move.length());
         // Exactly this far this tick: gravity is taken off again after the move.
+        move = standing(player, move);
         player.setDeltaMovement(move);
         player.resetFallDistance();
+    }
+
+    /**
+     * The move, unless it would carry you into a gap too low to stand in: there the game forces you to crawl,
+     * which shrinks you and shifts the view in the middle of a climb. Up there you stop short instead; with the
+     * up part left out first, so you can still slide along. Already squeezed in, you are left to get out.
+     */
+    private static Vec3 standing(LocalPlayer player, Vec3 move) {
+        var level = player.level();
+        var size = player.getDimensions(net.minecraft.world.entity.Pose.STANDING);
+        if (!level.noCollision(player, size.makeBoundingBox(player.position()))) return move;
+        if (level.noCollision(player, size.makeBoundingBox(player.position().add(move)))) return move;
+        Vec3 level_ = new Vec3(move.x, Math.min(move.y, 0), move.z);
+        if (level.noCollision(player, size.makeBoundingBox(player.position().add(level_)))) return level_;
+        return new Vec3(0, Math.min(move.y, 0), 0);
     }
 
     private static Vec3 average(java.util.Deque<Vec3> moves) {
