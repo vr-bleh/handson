@@ -227,23 +227,20 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     /**
-     * While it is held in a hand, the real item sits in that hand too, so the game's own use (swing, eat, place)
+     * While it is held in the main hand, the real item sits in the hand too, so the game's own use (swing, eat, place)
      * works at once, and this object is only what is seen and bumped into. Only for a stack of one into an empty slot.
      */
     private void startMirror(ServerPlayer player, InteractionHand hand) {
-        if (!(MIRROR_TEST_PLAYERS.contains(player.getUUID()) || Hands.isVR(player))) return;
+        // Main hand only: Visor throws away what is put in the off hand slot (the item would be lost).
+        if (hand != InteractionHand.MAIN_HAND || !(MIRROR_TEST_PLAYERS.contains(player.getUUID()) || Hands.isVR(player))) return;
         ItemStack mine = itemForHand();
         var inventory = player.getInventory();
-        // The main hand is the selected hotbar slot; the other is the off hand slot.
-        int slot = hand == InteractionHand.MAIN_HAND ? inventory.selected : OFFHAND_SLOT;
+        int slot = inventory.selected;
         if (mine.isEmpty() || mine.getCount() != 1 || !inventory.getItem(slot).isEmpty()) return;
         inventory.setItem(slot, mine.copy());
         mirrorSlot = slot;
         Profile.note("mirror start " + hand + " slot " + slot + " " + mine.getItem());
     }
-
-    /** The inventory index of the off hand. */
-    private static final int OFFHAND_SLOT = 40;
 
     /** Let go: the real item leaves the hand and this is that item again (or nothing, if it was used up). */
     private void endMirror() {
