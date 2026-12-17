@@ -1,62 +1,15 @@
 {
-  "_readme": "Edit this file and books.png (same folder structure as the mod's assets). Cells are 16x12 pixels; each style names a cell [column,row]. Faces are pixel boxes [x,y,width,height] inside a cell. 'tint' multiplies the cell's colours; enchanted books use the colour of their enchantment (first one, highest level) from 'enchantments'. draw_offset_px moves only how the book is drawn (x = sideways, y = up, z = towards the spine side). box_px is only how big it is drawn: width, height, depth.",
-  "texture": "handson:textures/book/books.png",
-  "texture_size": [
-    64,
-    48
-  ],
+  "_readme": "How book objects look. Each style picks a model (assets/handson/models/book/*.json, edit them in Blockbench) and a cell of the picture (textures/block/book/books.png, cells are 16x12 pixels, [column,row]); a model's pixels always point into cell [0,0] and a style with another cell shifts them there. 'tint' multiplies every face of the model that has \"tintindex\": 0. An enchanted book uses the colour of its enchantment (first one, highest level) from 'enchantments' as its tint. draw_offset_px moves only how it is drawn (x sideways, y up, z towards the spine). Models are in 16ths of a block around the middle (8,8,8); the spine faces south (+z).",
   "cell_px": [
     16,
     12
-  ],
-  "faces": {
-    "front": [
-      0,
-      0,
-      4,
-      6
-    ],
-    "back": [
-      4,
-      0,
-      4,
-      6
-    ],
-    "left": [
-      8,
-      0,
-      6,
-      6
-    ],
-    "right": [
-      0,
-      6,
-      6,
-      6
-    ],
-    "top": [
-      6,
-      6,
-      4,
-      6
-    ],
-    "bottom": [
-      10,
-      6,
-      4,
-      6
-    ]
-  },
-  "box_px": [
-    4,
-    6,
-    6
   ],
   "draw_offset_px": [
     0,
     2,
     0
   ],
+  "default_model": "handson:book/book",
   "styles": {
     "minecraft:book": {
       "cell": [

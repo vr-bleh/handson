@@ -1,0 +1,239 @@
+{
+  "credit": "Hands On: the book object, 4 wide, 6 high, 6 deep; the pages are set in 1 pixel from the open side.",
+  "texture_size": [
+    64,
+    48
+  ],
+  "textures": {
+    "sheet": "handson:block/book/books",
+    "particle": "handson:block/book/books"
+  },
+  "display": {},
+  "elements": [
+    {
+      "name": "cover_left",
+      "from": [
+        6,
+        5,
+        5
+      ],
+      "to": [
+        7,
+        11,
+        11
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            2.0,
+            0.0,
+            3.5,
+            2.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "east": {
+          "uv": [
+            2.0,
+            0.0,
+            3.5,
+            2.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "north": {
+          "uv": [
+            2.0,
+            0.0,
+            2.25,
+            2.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "south": {
+          "uv": [
+            0.0,
+            0.0,
+            0.25,
+            2.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "up": {
+          "uv": [
+            2.0,
+            0.0,
+            2.25,
+            2.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        }
+      }
+    },
+    {
+      "name": "cover_right",
+      "from": [
+        9,
+        5,
+        5
+      ],
+      "to": [
+        10,
+        11,
+        11
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            0.0,
+            2.0,
+            1.5,
+            4.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "west": {
+          "uv": [
+            0.0,
+            2.0,
+            1.5,
+            4.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "north": {
+          "uv": [
+            0.0,
+            2.0,
+            0.25,
+            4.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "south": {
+          "uv": [
+            0.75,
+            0.0,
+            1.0,
+            2.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "up": {
+          "uv": [
+            0.0,
+            2.0,
+            0.25,
+            4.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        }
+      }
+    },
+    {
+      "name": "spine",
+      "from": [
+        7,
+        5,
+        10
+      ],
+      "to": [
+        9,
+        11,
+        11
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            0.25,
+            0.0,
+            0.75,
+            2.0
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        },
+        "up": {
+          "uv": [
+            0.25,
+            0.0,
+            0.75,
+            0.3333
+          ],
+          "texture": "#sheet",
+          "tintindex": 0
+        }
+      }
+    },
+    {
+      "name": "pages",
+      "from": [
+        7,
+        5.5,
+        6
+      ],
+      "to": [
+        9,
+        10.5,
+        10
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1.25,
+            0.0,
+            1.75,
+            1.6667
+          ],
+          "texture": "#sheet"
+        },
+        "up": {
+          "uv": [
+            1.75,
+            2.0,
+            2.25,
+            3.3333
+          ],
+          "texture": "#sheet"
+        },
+        "down": {
+          "uv": [
+            2.75,
+            2.0,
+            3.25,
+            3.3333
+          ],
+          "texture": "#sheet"
+        },
+        "east": {
+          "uv": [
+            1.0,
+            0.0,
+            1.25,
+            0.3333
+          ],
+          "texture": "#sheet"
+        },
+        "west": {
+          "uv": [
+            1.0,
+            0.0,
+            1.25,
+            0.3333
+          ],
+          "texture": "#sheet"
+        }
+      }
+    }
+  ]
+}
