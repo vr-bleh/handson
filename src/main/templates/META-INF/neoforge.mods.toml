@@ -46,7 +46,7 @@ displayName="${mod_name}" #mandatory
 
 # The description text for the mod (multi line!) (#mandatory)
 description='''
-Example mod description.
+Physical grabbing and object physics for VR: hands that stop at surfaces, things you can pick up, throw and slot into a jukebox. Made with AI.
 '''
 
 # The [[mixins]] block allows you to declare your mixin config to FML so that it gets loaded.
