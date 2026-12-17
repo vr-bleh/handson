@@ -28,7 +28,7 @@ public record HeldGrip(Vector3f offset, Quaternionf turn) {
 
     /** The same for whatever the item is: held by its edge, out in front of the hand. */
     public static HeldGrip byTheRim(ObjectShape shape) {
-        return new HeldGrip(new Vector3f(0, 0, -shape.rim()), new Quaternionf().rotationY((float) (Math.PI / 2)));
+        return shape.grip();
     }
 
     /** A grip that keeps something where it is: its pose in the world, seen from the hand. */

@@ -2,9 +2,15 @@ package dev.lumaria.handson.api;
 
 import dev.lumaria.handson.HandsOn;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * How big a physical object is and how it is held, worked out from the item. Four kinds:
@@ -34,8 +40,21 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
         return new ObjectShape(kind, size, size * 0.45, size * 0.45, size * 0.04, 0f);
     }
 
+    /** Item tags that decide the shape of items the game cannot tell apart, mod items included. Empty unless filled. */
+    public static final TagKey<Item> AS_DISC = tag("shape_disc"), AS_TOOL = tag("shape_tool"),
+        AS_BLOCK = tag("shape_block"), AS_SMALL = tag("shape_small");
+
+    private static TagKey<Item> tag(String name) {
+        return TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, name));
+    }
+
     public static ObjectShape of(ItemStack stack) {
         if (stack.isEmpty()) return DISC;
+        // What a pack says wins over what the game would guess.
+        if (stack.is(AS_DISC)) return DISC;
+        if (stack.is(AS_TOOL)) return TOOL;
+        if (stack.is(AS_BLOCK)) return BLOCK;
+        if (stack.is(AS_SMALL)) return SMALL;
         if (stack.has(DataComponents.JUKEBOX_PLAYABLE)) return DISC;
         if (stack.getItem() instanceof BlockItem) return BLOCK;
         if (stack.has(DataComponents.TOOL) || stack.getItem() instanceof ProjectileWeaponItem) return TOOL;
@@ -45,6 +64,22 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
     /** The physics body for it. */
     public DiscBody makeBody() {
         return new DiscBody(halfWidth, halfHeight, halfThick);
+    }
+
+    /**
+     * How it sits in the hand. Tools are held by the handle: their sprite runs from the handle in one corner to the tip
+     * in the opposite one, so that diagonal points away from the hand and the flat of the blade faces sideways. Other
+     * things are held by the edge, out in front.
+     */
+    public HeldGrip grip() {
+        if (kind != Kind.TOOL) {
+            return new HeldGrip(new Vector3f(0, 0, -rim()), new Quaternionf().rotationY((float) (Math.PI / 2)));
+        }
+        // Handle to tip along the sprite's diagonal becomes handle to tip away from the hand, the blade's flat facing
+        // sideways, and the hand is a quarter of the way in from the handle's corner.
+        Quaternionf turn = new Quaternionf().rotationY((float) (Math.PI / 2)).rotateZ((float) (-Math.PI / 4));
+        Vector3f handle = new Vector3f(-size * 0.28f, -size * 0.28f, 0);
+        return new HeldGrip(turn.transform(handle).negate(), turn);
     }
 
     /** How far in front of the hand its middle is when held by the rim. */

@@ -6,6 +6,10 @@
   "#minecraft:axes",
   "#minecraft:shovels",
   "#minecraft:hoes",
-  "minecraft:stick"
+  "minecraft:stick",
+  {
+   "id": "#c:tools",
+   "required": false
+  }
  ]
 }

@@ -1249,7 +1249,7 @@ public class PlacingTests {
         helper.assertTrue(player.getMainHandItem().isEmpty(), "the sword stayed in the hand");
         PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
         helper.assertTrue(held != null, "nothing held");
-        helper.assertTrue(Math.abs(held.heldGrip().offset().z + dev.lumaria.handson.api.ObjectShape.TOOL.rim()) < 1.0e-4, "held at the wrong distance");
+        helper.assertTrue(held.heldGrip().offset().distance(dev.lumaria.handson.api.ObjectShape.TOOL.grip().offset()) < 1.0e-4, "held in the wrong place");
         // Put a jukebox in reach: a sword is not a record.
         helper.setBlock(new BlockPos(2, 2, 2), Blocks.JUKEBOX);
         helper.succeed();
@@ -1266,5 +1266,23 @@ public class PlacingTests {
             helper.assertTrue(box.getTheItem().isEmpty(), "a sword went into a jukebox");
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void aToolIsHeldByItsHandleWithTheBladePointingAway(GameTestHelper helper) {
+        var grip = dev.lumaria.handson.api.ObjectShape.TOOL.grip();
+        float size = dev.lumaria.handson.api.ObjectShape.TOOL.size();
+        // The sprite's tip direction, handle to tip, in the hand's own frame.
+        Vector3f tip = grip.turn().transform(new Vector3f(1, 1, 0).normalize());
+        helper.assertTrue(tip.z < -0.99, "the blade does not point away from the hand: " + tip);
+        // The flat of the blade faces sideways, and the handle is at the hand.
+        Vector3f flat = grip.turn().transform(new Vector3f(0, 0, 1));
+        helper.assertTrue(Math.abs(flat.x) > 0.99, "the blade's flat does not face sideways: " + flat);
+        Vector3f handle = grip.turn().transform(new Vector3f(-size * 0.28f, -size * 0.28f, 0)).add(grip.offset());
+        helper.assertTrue(handle.length() < 1.0e-4, "the hand is not at the handle: " + handle);
+        // A stick is held like a tool too, and things from other mods can be told which shape they are by tag.
+        helper.assertTrue(dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.STICK)) == dev.lumaria.handson.api.ObjectShape.TOOL, "a stick");
+        helper.assertTrue(dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.FISHING_ROD)) == dev.lumaria.handson.api.ObjectShape.TOOL, "a rod");
+        helper.succeed();
     }
 }

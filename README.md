@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.27.0)
+## Now (0.27.1)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how fast climbing pulls you. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
@@ -44,7 +44,12 @@ Not yet reviewed line by line.
   tag to it with a data pack. The size and shape come from the item: a disc is an oval plate, a tool a big flat
   plate, a block (add `#minecraft:planks` to the tag to see) a small cube, anything else a small flat plate, each held
   by its edge at its own distance from the hand. With one of these in your hand, the grip takes it out as an object (as
-  it does for discs), and dropping it in VR leaves it at your hand. Only music discs go into a jukebox.
+  it does for discs), and dropping it in VR leaves it at your hand.
+  Tools are held by the handle with the blade pointing away. **Mod items** work the same way with nothing to do: a
+  tool made with the game's tool data, a bow or a block item gets its shape automatically, anything else is a small
+  flat plate, and each item keeps all its data (enchantments, damage, custom data) while it is an object. To fix a
+  shape, put the item in one of the tags `handson:shape_tool`, `shape_block`, `shape_small` or `shape_disc`, and to let
+  it be picked up, in `handson:placeable` (which already takes `#c:tools` where it exists). Only music discs go into a jukebox.
 - **Jukebox:** hold a disc upright over the slot of an empty one (it does not turn itself for you) and push it down and it goes in as far as you push,
   and plays once it is all the way in. Let go part way and it stands there; grab it, or push it on with a hand.
   Hit the top to pop the record back up halfway, the same way round as it went in; one you pushed in also comes up when its song ends.
