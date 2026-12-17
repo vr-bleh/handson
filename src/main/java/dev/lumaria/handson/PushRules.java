@@ -10,8 +10,10 @@ import net.minecraft.world.phys.Vec3;
 public final class PushRules {
     /** How far, in blocks, one hand can push you in total before you next stand on something. */
     public static final double BUDGET = 1.6;
-    /** The same on a perfectly smooth wall: enough to shove off it, not to climb it. */
-    public static final double SMOOTH = 0.25;
+    /** How far up the hands can pull you on holds before they slip, until you rest. */
+    public static final double CLIMB = 2.0;
+    /** Rest regained per tick, per hand holding on, while hanging still. */
+    public static final double REST = 0.02;
     /** Over the last of the budget the push eases off instead of stopping short. */
     private static final double TAPER = 0.3;
     /** Ticks of standing on something before it counts as standing: brushing steps does not refill. */
@@ -37,9 +39,16 @@ public final class PushRules {
         return Math.min(depth - DEADZONE, budget) * Math.min(1, budget / TAPER);
     }
 
-    /** What a hand may push in all from a surface. */
-    public static double budgetFor(boolean rough) {
-        return rough ? BUDGET : SMOOTH;
+    /** The climbing stamina after this tick: spent going up, regained hanging still from any holds. */
+    public static double climbed(double before, double rose, int hands, boolean still) {
+        double now = before + Math.max(0, rose);
+        if (still) now -= REST * hands;
+        return Math.max(0, now);
+    }
+
+    /** Whether the hands have given out. */
+    public static boolean slips(double climbed) {
+        return climbed > CLIMB;
     }
 
     /** Whether the budget starts again: when there is something solid to stand or hang on, or water. */

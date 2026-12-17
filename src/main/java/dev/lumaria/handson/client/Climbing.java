@@ -2,6 +2,7 @@ package dev.lumaria.handson.client;
 
 import dev.lumaria.handson.Hold;
 import dev.lumaria.handson.Holds;
+import org.vmstudio.visor.api.client.player.VRLocalPlayer;
 import dev.lumaria.handson.PushRules;
 import dev.lumaria.handson.Ships;
 import dev.lumaria.handson.Stats;
@@ -39,6 +40,11 @@ final class Climbing {
     private static final double PRESSED = 0.03;
 
     private final Map<HandType, Ships.Anchor> anchors = new EnumMap<>(HandType.class);
+    /** Holds taken on a rough wall, where the hand was when it gripped. */
+    private final Map<HandType, Vec3> holds = new EnumMap<>(HandType.class);
+    /** How much of the climbing stamina is spent (blocks gained), and how long the hands stay slipped. */
+    private double climbed;
+    private int slipped;
     private boolean pushing;
 
     Climbing() {
@@ -56,7 +62,7 @@ final class Climbing {
         Vec3 controller = local.getPoseData().getHand(type).getPositionVec3();
         Vec3 hand = controller.add(HandCollision.offset(type));
         Ships.Anchor found = Ships.find(player.level(), hand, REACH);
-        if (found == null || found.handle() == null) return false;
+        if (found == null || found.handle() == null) return grabWall(player, local, type);
         // Held at the controller, so the hand stays exactly as it is.
         Ships.Anchor anchor = Ships.moved(player.level(), found, controller);
         if (anchor == null) return false;
@@ -67,8 +73,24 @@ final class Climbing {
         return true;
     }
 
+    /** Take hold of a rough wall the hand is pressed against: it has to be pressed in, and have something to hold. */
+    private boolean grabWall(LocalPlayer player, VRLocalPlayer local, HandType type) {
+        if (slipped > 0 || player.isPassenger()) return false;
+        Vec3 back = HandCollision.offset(type);
+        if (back.length() < 0.004) return false;
+        var drawn = local.getPoseData(PlayerPoseType.RENDER);
+        if (drawn == null) return false;
+        Vec3 touching = drawn.getHand(type).getPositionVec3().add(back);
+        if (!Holds.rough(player.level(), touching, back.normalize())) return false;
+        holds.put(type, touching);
+        contacts.remove(type);
+        VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(type, 2500);
+        return true;
+    }
+
     /** Let go. False if the hand was not holding anything. */
     boolean release(HandType type) {
+        if (holds.remove(type) != null) return true;
         if (anchors.remove(type) == null) return false;
         PacketDistributor.sendToServer(new Hold(type == HandType.OFFHAND ? 1 : 0, false, Optional.empty()));
         return true;
@@ -84,10 +106,13 @@ final class Climbing {
             || (state != VRStateMode.ACTIVE && state != VRStateMode.FOCUSED)) {
             for (HandType type : HandType.values()) release(type);
             contacts.clear();
+            holds.clear();
             setPushing(false);
             return;
         }
-        if (!anchors.isEmpty()) hang(player, type -> local.getPoseData().getHand(type).getPositionVec3());
+        if (slipped > 0) slipped--;
+        if (player.onGround() && standing >= PushRules.SETTLED) climbed = 0;
+        if (!anchors.isEmpty() || !holds.isEmpty()) hang(player, type -> local.getPoseData().getHand(type).getPositionVec3());
         pushOff(player);
     }
 
@@ -95,7 +120,20 @@ final class Climbing {
     private void hang(LocalPlayer player, java.util.function.Function<HandType, Vec3> controllers) {
         Vec3 pull = Vec3.ZERO;
         int pulling = 0;
+        int gripping = 0;
         for (HandType type : HandType.values()) {
+            Vec3 hold = holds.get(type);
+            if (hold != null) {
+                Vec3 controller = controllers.apply(type);
+                if (hold.distanceTo(controller) > SLIP) {
+                    release(type);
+                    continue;
+                }
+                pull = pull.add(hold.subtract(controller));
+                pulling++;
+                gripping++;
+                continue;
+            }
             Ships.Anchor anchor = anchors.get(type);
             if (anchor == null) continue;
             Vec3 target = Ships.world(player.level(), anchor);
@@ -113,6 +151,20 @@ final class Climbing {
         pull = pull.scale(1.0 / pulling);
         double fastest = FASTEST * Stats.mine().speedScale();
         if (pull.length() > fastest) pull = pull.scale(fastest / pull.length());
+        if (gripping > 0) {
+            // Pulling yourself up tires the hands; hanging still, held by the arms, rests them.
+            climbed = PushRules.climbed(climbed, pull.y, gripping, pull.length() < 0.01 && !player.onGround());
+            if (PushRules.slips(climbed)) {
+                for (HandType type : HandType.values()) {
+                    if (holds.containsKey(type)) {
+                        release(type);
+                        VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(type, 8000);
+                    }
+                }
+                slipped = 30;
+                return;
+            }
+        }
         // Gravity is taken off again after the move, so this is exactly how far they go.
         player.setDeltaMovement(pull);
         player.resetFallDistance();
@@ -123,12 +175,9 @@ final class Climbing {
         final Vec3 at, normal;
         final java.util.ArrayDeque<Vec3> recent = new java.util.ArrayDeque<>();
 
-        final boolean rough;
-
-        Contact(Vec3 at, Vec3 normal, boolean rough) {
+        Contact(Vec3 at, Vec3 normal) {
             this.at = at;
             this.normal = normal;
-            this.rough = rough;
         }
     }
 
@@ -165,7 +214,7 @@ final class Climbing {
         for (HandType type : HandType.values()) {
             InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             PhysicsEntity held = PhysicsEntity.inHand(player, hand);
-            if (anchors.containsKey(type) || (held != null && held.isGuided())) {
+            if (anchors.containsKey(type) || holds.containsKey(type) || (held != null && held.isGuided())) {
                 contacts.remove(type);
                 continue;
             }
@@ -177,8 +226,7 @@ final class Climbing {
                 Vec3 touching = drawn.getHand(type).getPositionVec3().add(back);
                 // Only while it is against something, not while it is catching up after being held back.
                 if (Surfaces.touch(player.level(), touching, 0.075 + 0.02) == null) continue;
-                contact = new Contact(touching, back.normalize(),
-                    Holds.rough(player.level(), touching, back.normalize()));
+                contact = new Contact(touching, back.normalize());
                 contacts.put(type, contact);
             }
             Vec3 need = contact.at.subtract(controller);
@@ -191,7 +239,7 @@ final class Climbing {
             }
             // Only ever pushed away from the surface, never along it: dragging a hand over a wall must not move
             // you, or a wall can be climbed by alternating strokes. And only so far in all, until you stand again.
-            double left = PushRules.budgetFor(contact.rough) - spent.getOrDefault(type, 0.0);
+            double left = PushRules.BUDGET - spent.getOrDefault(type, 0.0);
             double give = PushRules.allowed(player.onGround(), contact.normal, depth, left);
             if (give <= 0) continue;
             spent.merge(type, give, Double::sum);

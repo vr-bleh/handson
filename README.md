@@ -4,17 +4,19 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.22.1)
+## Now (0.23.0)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how hard you push off surfaces. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
   shoving double every 1.25 points: about a tenth of normal at 1, 16 times normal at 10.
 - **Pushing off:** press a hand into a wall and you are pushed away from it; push down on the top of a block and
   you go up. Only ever away from the surface: dragging a hand along a wall does nothing. Each hand can push
-  about 1.6 blocks in all on a rough surface (stairs, slabs, edges, gaps, corners), easing off as it runs out, and
-  only 0.25 on a perfectly smooth full wall, so those cannot be climbed. It comes back after you have stood on
-  something for a moment (or are in water, on a ladder or holding a handle). With your feet down, only pushing
-  down on a top surface counts.
+  about 1.6 blocks in all, on any surface, and gets it back after you have stood on something for a moment (or are
+  in water, on a ladder or holding a handle). With your feet down, only pushing down on a top surface counts.
+- **Climbing:** press a hand into a rough surface (stairs, slabs, edges, gaps, corners; not a perfectly smooth full
+  wall) and squeeze the grip to hold on. Your body is pulled so the hand stays where it gripped, in every
+  direction, so moving your arm moves you. Pulling yourself up 2 blocks tires your hands and they slip off. Hanging
+  still by your arms rests them; standing on something restores them fully.
 - **Ships:** on its own, Hands On knows only the plain world. The add-on
   [Hands On: Aeronautics](https://github.com/vr-bleh/handson-aero) teaches it about Create Aeronautics ships (hanging
   from their handles, shoving them). Other add-ons can do the same through `ShipFrames`.
