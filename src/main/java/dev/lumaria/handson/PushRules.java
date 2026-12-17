@@ -18,31 +18,14 @@ public final class PushRules {
     public static final double FEET = 0.3;
     /** Rest regained per tick with the hands free in the air. */
     public static final double FREE = 0.04;
-    /** Over the last of the budget the push eases off instead of stopping short. */
-    private static final double TAPER = 0.3;
     /** Ticks of standing on something before it counts as standing: brushing steps does not refill. */
     public static final int SETTLED = 4;
-    /** Pressing less than this deep is just touching. */
-    public static final double DEADZONE = 0.02;
-    /** On the ground, a wall must be pressed this deep before it pushes you. */
-    private static final double ON_FEET = 0.06;
-    /** A surface this flat on top counts as something to push down on. */
-    private static final double TOP = 0.7;
 
     private PushRules() {}
 
-    /**
-     * How far to move away from the surface this tick, 0 for none.
-     * @param normal   which way the surface faces (away from it)
-     * @param depth    how far the controller is past the surface
-     * @param budget   what is left of this hand's push
-     */
-    public static double allowed(boolean onGround, Vec3 normal, double depth, double budget) {
-        if (budget <= 0 || depth <= DEADZONE) return 0;
-        // With your feet down, brushing or leaning on a wall is not a push; it takes a real press. Pressing
-        // down on a top surface always lifts you.
-        if (onGround && normal.y < TOP && depth < ON_FEET) return 0;
-        return Math.min(depth - DEADZONE, budget) * Math.min(1, budget / TAPER);
+    /** How far to move away from the surface this tick: as far as the hand is pressed in, while there is budget. */
+    public static double allowed(double depth, double budget) {
+        return budget <= 0 || depth <= 0 ? 0 : Math.min(depth, budget);
     }
 
     /** The climbing stamina after this tick: spent going up, regained on your feet, hanging still, or letting go. */

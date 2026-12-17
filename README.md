@@ -4,18 +4,18 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.23.6)
+## Now (0.24.0)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how hard you push off surfaces. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
   shoving double every 1.25 points: about a tenth of normal at 1, 16 times normal at 10.
 - **Pushing off:** press a hand into a wall and you are pushed away from it; push down on the top of a block and
-  you go up. Only ever away from the surface: dragging a hand along a wall does nothing. Each hand can push
-  about 1.2 blocks in all, on any surface, and gets it back after you have stood on something for a moment (or are
-  in water, on a ladder or holding a handle). With your feet down, a wall must be pressed about 6 cm in to push you; a top surface always lifts you. You are pushed along as fast as your arm drives
-  into the surface (a little faster than the arm itself), for as long as you keep pushing, and a shove carries you off when you let go.
-  After letting go of a hold you cannot push for a moment (and for longer if your hands slipped), so a push cannot
-  catch a fall. A squeeze with the hand pressed on a wall never opens the menu.
+  you go up. Only ever away from the surface: you are pushed out by as far as
+  your hand is pressed in, every tick (as in etho111's original), so dragging a hand along a wall does nothing. Each
+  hand can push about 1.2 blocks in all and gets it back after you have stood on something for a moment (or are in
+  water, on a ladder or holding a handle). A shove carries you off when you let go. After letting go of a hold you
+  cannot push for a moment (longer if your hands slipped), so a push cannot catch a fall. A squeeze with the hand
+  pressed on a wall never opens the menu.
 - **Climbing:** press a hand into a rough surface (stairs, slabs, edges, gaps, corners; not a perfectly smooth full
   wall) and squeeze the grip to hold on. Your body is pulled so the hand stays where it gripped, in every
   direction, so moving your arm moves you. Pulling yourself up 2 blocks (measured by how far your body actually rises, so resting a hand in a wall costs nothing) tires your hands and they slip off. Hanging

@@ -1088,26 +1088,19 @@ public class PlacingTests {
 
     @GameTest(template = "empty")
     public static void pushingOffOnlyMovesYouAwayAndOnlySoFar(GameTestHelper helper) {
-        Vec3 wall = new Vec3(0, 0, 1);
-        Vec3 top = new Vec3(0, 1, 0);
         double full = dev.lumaria.handson.PushRules.BUDGET;
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.2, full) > 0.15, "no push off a wall in the air");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.01, full) == 0, "a touch pushed");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(true, wall, 0.04, full) == 0, "brushing a wall on foot pushed you back");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(true, wall, 0.3, full) > 0.2, "could not push off a wall on foot");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(true, top, 0.2, full) > 0.1, "could not push down on a table");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0.1) <= 0.1 + 1.0e-9, "went past the budget");
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0) == 0, "pushed with nothing left");
-        // Stroke after stroke on a wall in the air runs dry, so a wall cannot be climbed.
+        helper.assertTrue(Math.abs(dev.lumaria.handson.PushRules.allowed(0.2, full) - 0.2) < 1.0e-9, "a press did not push by its depth");
+        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(-0.1, full) == 0, "pulled towards the surface");
+        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(0.5, 0.1) <= 0.1 + 1.0e-9, "went past the budget");
+        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(0.5, 0) == 0, "pushed with nothing left");
+        // Stroke after stroke runs dry, so nothing can be climbed by pumping.
         double left = full, gained = 0;
         for (int stroke = 0; stroke < 50; stroke++) {
-            double give = dev.lumaria.handson.PushRules.allowed(false, wall, 0.3, left);
+            double give = dev.lumaria.handson.PushRules.allowed(0.3, left);
             left -= give;
             gained += give;
         }
         helper.assertTrue(gained <= full + 1.0e-9, "kept pushing: " + gained);
-        // It eases off at the end rather than stopping short.
-        helper.assertTrue(dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0.05) < dev.lumaria.handson.PushRules.allowed(false, wall, 0.5, 0.3) / 2, "no taper");
         // Climbing: two blocks up and the hands slip; hanging still on both arms wins it back.
         double tired = 0;
         for (int tick = 0; tick < 100; tick++) tired = dev.lumaria.handson.PushRules.climbed(tired, 0.05, 2, false, false);
