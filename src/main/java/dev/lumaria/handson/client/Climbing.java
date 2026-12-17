@@ -98,6 +98,11 @@ final class Climbing {
         return true;
     }
 
+    /** Hands on a surface in the air are not resting. */
+    private boolean pressedOnAWall() {
+        return against(HandType.MAIN) || against(HandType.OFFHAND);
+    }
+
     /** Whether the hand is pressed against something, so its grip is for holding on and not for the menu. */
     boolean against(HandType type) {
         return HandCollision.offset(type).length() >= 0.004;
@@ -137,7 +142,7 @@ final class Climbing {
         pushLeftMain = (float) Math.max(0, 1 - spent.getOrDefault(HandType.MAIN, 0.0) / PushRules.BUDGET);
         pushLeftOff = (float) Math.max(0, 1 - spent.getOrDefault(HandType.OFFHAND, 0.0) / PushRules.BUDGET);
         if (player.onGround() && standing >= PushRules.SETTLED) climbed = 0;
-        else if (holds.isEmpty()) climbed = PushRules.climbed(climbed, 0, 0, false, player.onGround());
+        else if (holds.isEmpty() && !pressedOnAWall()) climbed = PushRules.climbed(climbed, 0, 0, false, player.onGround());
         if (!anchors.isEmpty() || !holds.isEmpty()) hang(player, type -> local.getPoseData().getHand(type).getPositionVec3());
         pushOff(player);
     }
@@ -203,6 +208,7 @@ final class Climbing {
     /** Where a hand met a surface, which way the surface faces, and the last few moves it made of the body. */
     private static final class Contact {
         final Vec3 at, normal;
+        int age;
         final java.util.ArrayDeque<Vec3> recent = new java.util.ArrayDeque<>();
 
         Contact(Vec3 at, Vec3 normal) {
@@ -268,6 +274,15 @@ final class Climbing {
                 contacts.put(type, contact);
             }
             Vec3 need = contact.at.subtract(controller);
+            // Breaking a block with the hand on it is not a push; give the player a moment to show they are.
+            if (breaking(player)) {
+                contact.age = 0;
+                continue;
+            }
+            if (contact.age < GRACE) {
+                contact.age++;
+                continue;
+            }
             // As far as the hand is pressed past the surface, the body is pushed back out: that is the whole push.
             double depth = need.dot(contact.normal);
             Vec3 along = need.subtract(contact.normal.scale(depth));
@@ -320,6 +335,14 @@ final class Climbing {
         Vec3 level_ = new Vec3(move.x, Math.min(move.y, 0), move.z);
         if (level.noCollision(player, size.makeBoundingBox(player.position().add(level_)))) return level_;
         return new Vec3(0, Math.min(move.y, 0), 0);
+    }
+
+    /** Ticks a hand must have been on a surface, without the player trying to break it, before it pushes. */
+    private static final int GRACE = 4;
+
+    private static boolean breaking(LocalPlayer player) {
+        var game = Minecraft.getInstance();
+        return game.options.keyAttack.isDown() || game.gameMode != null && game.gameMode.isDestroying();
     }
 
     private static Vec3 average(java.util.Deque<Vec3> moves) {

@@ -1126,7 +1126,9 @@ public class PlacingTests {
         Vec3 flat = helper.absoluteVec(new Vec3(2.5, 2.5, 2.99));
         helper.assertTrue(!dev.lumaria.handson.Holds.rough(level, flat, wall), "a flat wall counted as rough");
         helper.setBlock(new BlockPos(2, 3, 3), Blocks.AIR);
-        helper.assertTrue(dev.lumaria.handson.Holds.rough(level, flat, wall), "a gap beside the hand is a hold");
+        helper.assertTrue(!dev.lumaria.handson.Holds.rough(level, flat, wall), "a gap far from the hand was a hold");
+        Vec3 nearGap = helper.absoluteVec(new Vec3(2.5, 2.9, 2.99));
+        helper.assertTrue(dev.lumaria.handson.Holds.rough(level, nearGap, wall), "a gap beside the hand is a hold");
         helper.setBlock(new BlockPos(2, 3, 3), Blocks.STONE);
         helper.setBlock(new BlockPos(2, 2, 3), Blocks.STONE_STAIRS);
         helper.assertTrue(dev.lumaria.handson.Holds.rough(level, flat, wall), "stairs are a hold");

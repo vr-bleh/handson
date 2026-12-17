@@ -7,6 +7,9 @@ import net.minecraft.world.phys.Vec3;
 
 /** Whether a surface has anything to hold on to: a perfectly flat, full wall has not. */
 public final class Holds {
+    /** How near the hand must be to an edge or gap, in blocks, for it to be something to hold. */
+    private static final double EDGE = 0.3;
+
     private Holds() {}
 
     /**
@@ -22,7 +25,10 @@ public final class Holds {
         Direction.Axis facing = Direction.getNearest(normal.x, normal.y, normal.z).getAxis();
         for (Direction side : Direction.values()) {
             if (side.getAxis() == facing) continue;
-            if (!full(level, cell.relative(side))) return true;
+            // A gap or edge only gives something to hold if it is close to where the hand is.
+            double along = side.getAxis().choose(point.x - cell.getX(), point.y - cell.getY(), point.z - cell.getZ());
+            double toEdge = side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 - along : along;
+            if (toEdge <= EDGE && !full(level, cell.relative(side))) return true;
         }
         return false;
     }
