@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.16.0)
+## Now (0.16.1)
 - A music disc you let go of stays in the world: it never despawns and walking over it does not pick it up.
 - Discs have rigid-body physics: they land on their rim and topple, roll, tip off edges, stand upright (let go
   gently and nearly upright and it is straightened for you) and can be thrown. They leave the hand at its angle
@@ -55,6 +55,13 @@ Not yet reviewed line by line.
 ## Next
 0. Far grab should feel more like Bonelab (currently it just flies over).
 1. Hold things that are not discs.
+
+## License
+[PolyForm Noncommercial 1.0.0](LICENSE). You may use, change and share this code for any non-commercial purpose.
+You may not use it to make money (selling it, or putting it in a paid product or paid service).
+**Credit:** keep the `Required Notice:` line at the top of `LICENSE` with any copy of the code, and please say
+"Hands On by FEARmedusa55 / vr-bleh" wherever you show it. Commercial use needs separate permission.
+Visor is not included and has its own license (MPL-2.0).
 
 ## Build
 Java 21. Put the Visor jar (0.6.1, NeoForge 1.21.1) in `libs/`; it is not included here.
