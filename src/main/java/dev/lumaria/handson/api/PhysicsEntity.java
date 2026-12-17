@@ -226,6 +226,16 @@ public abstract class PhysicsEntity extends Entity {
         wake();
     }
 
+    /** Client: the entity id of whoever the server says holds it, or -1. */
+    public int holderId() {
+        return entityData.get(HOLDER);
+    }
+
+    /** Client: whether the server says it is in the off hand. */
+    public boolean heldInOffhand() {
+        return entityData.get(HELD_OFFHAND);
+    }
+
     /** Whether any hand has it, as far as this computer knows. */
     public boolean isHeld() {
         if (!level().isClientSide) return holder != null;

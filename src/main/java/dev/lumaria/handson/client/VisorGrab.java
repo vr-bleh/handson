@@ -341,7 +341,28 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                 .add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
             return new PhysicsEntity.Pose(at, turn.mul(grip.turn(), new Quaternionf()));
         }
-        return null;
+        return forDrawing ? heldByAnother(thing) : null;
+    }
+
+    /**
+     * Someone else's held object, drawn from their hand as this screen draws it, so it moves with the hand every
+     * frame instead of in the server's twenty steps a second. Null when their pose is not known here.
+     */
+    private static PhysicsEntity.Pose heldByAnother(PhysicsEntity thing) {
+        if (thing.holderId() == -1 || thing.isGuided()) return null;
+        Entity holder = thing.level().getEntity(thing.holderId());
+        if (!(holder instanceof net.minecraft.client.player.RemotePlayer other)) return null;
+        var vr = VisorAPI.client().getVRPlayer(other.getUUID());
+        if (vr == null) return null;
+        var poses = vr.getPoseData(PlayerPoseType.RENDER);
+        if (poses == null) return null;
+        VRPose pose = poses.getHand(thing.heldInOffhand() ? HandType.OFFHAND : HandType.MAIN);
+        Quaternionf turn = pose.getRotation().getNormalizedRotation(new Quaternionf());
+        HeldGrip grip = thing.heldGrip();
+        Vec3 at = pose.getPositionVec3().add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
+        // A pose that is nowhere near where the server has it is not to be trusted.
+        if (at.distanceToSqr(thing.position()) > 4) return null;
+        return new PhysicsEntity.Pose(at, turn.mul(grip.turn(), new Quaternionf()));
     }
 
     /** Within this of its surface, a hand takes it where it is instead of by the usual grip. */

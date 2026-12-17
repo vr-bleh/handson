@@ -29,7 +29,7 @@ public class HandsOn {
     public static final String MODID = "handson";
 
     /** How big a disc is, as a fraction of a block, in the hand and in the world. */
-    public static final float DISC_SIZE = 0.35f;
+    public static final float DISC_SIZE = 0.26f;
 
     /** A held item's middle is this far in front of the hand, which holds it by the rim. */
     public static final float HELD_AT_RIM = DISC_SIZE * 0.36f;
