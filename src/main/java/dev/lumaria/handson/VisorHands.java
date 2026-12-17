@@ -41,6 +41,15 @@ final class VisorHands {
         }
     }
 
+    /** Where the hand is and which way it points, or null if the player is not in VR. */
+    static Vec3[] handRay(ServerPlayer player, InteractionHand which) {
+        VRPlayer vr = VisorAPI.server().getVRPlayer(player);
+        Vec3 at = handPosition(player, which);
+        if (at == null) return null;
+        var pose = vr.getPoseData().getHand(which == InteractionHand.MAIN_HAND ? HandType.MAIN : HandType.OFFHAND);
+        return new Vec3[] {at, pose.getDirectionVec3().normalize()};
+    }
+
     static Vec3 activeHandPosition(ServerPlayer player) {
         VRPlayer vr = VisorAPI.server().getVRPlayer(player);
         return vr == null ? null : position(player, vr, vr.getActiveHand());

@@ -3,6 +3,6 @@
   "package": "dev.lumaria.handson.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["JukeboxSongEndMixin"],
-  "client": ["AutoJumpMixin", "StepHeightMixin", "VisorHandRendererMixin", "VisorWalkUpMixin"],
+  "client": ["AutoJumpMixin", "CreateHandleMixin", "StepHeightMixin", "VisorHandRendererMixin", "VisorWalkUpMixin"],
   "injectors": {"defaultRequire": 1}
 }

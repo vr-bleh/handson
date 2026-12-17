@@ -64,6 +64,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     private final Map<HandType, PhysicsEntity> lastHeld = new EnumMap<>(HandType.class);
     private final Map<HandType, Boolean> lastGuided = new EnumMap<>(HandType.class);
     private final Map<HandType, Integer> lastNotch = new EnumMap<>(HandType.class);
+    private final Climbing climbing = new Climbing();
 
     private static void buzz(HandType hand, int micros) {
         VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(hand, micros);
@@ -145,6 +146,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         PhysicsEntity.heldHere = VisorGrab::heldPose;
         PlacedItem.handHeight = VisorGrab::handHeight;
         PhysicsEntity.handsHere = this::hands;
+        HandleClick.handRay = VisorGrab::mainHandRay;
         VisorAPI.addonManager().getRegistries().itemPoses().registerComponent(new HeldDiscPose(this));
         NeoForge.EVENT_BUS.addListener(this::outline);
         com.mojang.logging.LogUtils.getLogger().info("Hands On: grip grabbing registered with Visor");
@@ -188,6 +190,12 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                     } else {
                         Vec3 box = recordAt(player, hand);
                         if (box == null) {
+                            // A wall, a ledge, a ship or a handle: hold on to it.
+                            if (climbing.grab(player, hand)) {
+                                claimed.add(hand);
+                                event.setCanceled(true);
+                                return;
+                            }
                             // Nothing in reach yet, but if something is on its way, wait for it.
                             if (!incoming(player, hand)) return;
                             catching.put(hand, 8);
@@ -205,6 +213,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         } else if (claimed.remove(hand)) {
             catching.remove(hand);
             event.setCanceled(true);
+            if (climbing.release(hand)) return;
             letGo(player, hand, mcHand, offhand);
         }
     }
@@ -236,7 +245,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         HeldGrip grip = held != null ? held.heldGrip() : HeldGrip.byTheRim();
         Vec3 at = where.add(new Vec3(turn.transform(new Vector3f(grip.offset()))));
         Quaternionf facing = turn.mul(grip.turn(), new Quaternionf());
-        Vector3f velocity = speed(type);
+        // Stronger arms throw harder.
+        Vector3f velocity = speed(type).mul((float) dev.lumaria.handson.Stats.mine().throwScale());
         Vector3f twist = spin(type);
         send(new Grip(offhand, Grip.LET_GO, velocity, twist, Optional.of(at), facing));
         if (held != null) held.guessReleased(hand, new PhysicsEntity.Pose(at, facing), new Vec3(velocity), twist);
@@ -277,6 +287,17 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         Vec3 ahead = head.getDirectionVec3().multiply(1, 0, 1).normalize();
         Vec3 from = hand.subtract(head.getPositionVec3());
         return from.dot(ahead) < -0.03 && from.y > -0.3 && from.length() < 0.6;
+    }
+
+    /** The main hand's position and pointing direction while in VR, else null. */
+    private static Vec3[] mainHandRay() {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        VRStateMode state = VisorAPI.clientState().stateMode();
+        if (local == null || local.getPoseData() == null || (state != VRStateMode.ACTIVE && state != VRStateMode.FOCUSED)) {
+            return null;
+        }
+        VRPose pose = local.getPoseData().getHand(HandType.MAIN);
+        return new Vec3[] {pose.getPositionVec3(), pose.getDirectionVec3().normalize()};
     }
 
     /** Where something this player holds is, pinned to the hand with no delay. */
