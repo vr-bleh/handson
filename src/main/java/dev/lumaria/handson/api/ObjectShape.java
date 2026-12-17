@@ -40,6 +40,12 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
     /** A book as the chiseled bookshelf has it: 4 across, 6 high and 6 deep sixteenths of a block, drawn as a box. */
     public static final ObjectShape BOOK = new ObjectShape(Kind.BOOK, 1f, 0.125, 0.1875, 0.1875, 0f);
 
+    /** The six books of a chiseled bookshelf: the short ones are 5 sixteenths high (types 0 and 4), the rest 6. */
+    public static ObjectShape book(int type) {
+        int height = type == 0 || type == 4 ? 5 : 6;
+        return new ObjectShape(Kind.BOOK, 1f, 0.125, height / 32.0, 0.1875, 0f);
+    }
+
     private static ObjectShape flat(Kind kind, float size) {
         return new ObjectShape(kind, size, size * 0.45, size * 0.45, size * 0.04, 0f);
     }

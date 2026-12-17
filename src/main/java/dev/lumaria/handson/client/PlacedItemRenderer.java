@@ -105,7 +105,7 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
 
     private void drawBookModel(PlacedItem entity, PoseStack pose, MultiBufferSource buffers, int light) {
         BookStyles styles = BookStyles.get();
-        BookStyles.Style style = styles.styleFor(entity.getItem());
+        BookStyles.Style style = styles.styleFor(entity.getItem(), entity.bookType());
         BakedModel model = Minecraft.getInstance().getModelManager().getModel(BookStyles.modelKey(style.model()));
         float[] shift = styles.offset();
         int[] cell = styles.cellShift(style);

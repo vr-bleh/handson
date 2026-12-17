@@ -1555,6 +1555,31 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
+    public static void aBookPulledFromASlotIsThatSlotsKindOfBook(GameTestHelper helper) {
+        // The six books of a shelf: the first and fifth are the short ones.
+        double[] heights = {5, 6, 6, 6, 5, 6};
+        double[][] where = {{0.8, 0.75}, {0.5, 0.75}, {0.2, 0.75}, {0.8, 0.25}, {0.5, 0.25}, {0.2, 0.25}};
+        ServerPlayer player = player(helper, false);
+        BlockPos at = shelfNear(helper);
+        var shelf = (net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity) helper.getLevel().getBlockEntity(at);
+        for (int slot = 0; slot < 6; slot++) {
+            shelf.setItem(slot, new ItemStack(Items.BOOK));
+            Vec3 want = new Vec3(at.getX() + where[slot][0], at.getY() + where[slot][1], at.getZ() - 0.1);
+            player.moveTo(want.x, want.y + 0.3 - player.getEyeHeight(), want.z - 0.6, 0f, 0f);
+            new Grip(false, Grip.FROM_SHELF).apply(player);
+            PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(held instanceof PlacedItem, "nothing taken from slot " + slot);
+            PlacedItem book = (PlacedItem) held;
+            helper.assertTrue(book.bookType() == slot, "slot " + slot + " gave type " + book.bookType());
+            helper.assertTrue(Math.abs(book.shape().halfHeight() - heights[slot] / 32.0) < 1e-9,
+                "slot " + slot + " gave a book " + book.shape().halfHeight() * 32 + " high");
+            new Grip(false, Grip.LET_GO).apply(player);
+            helper.assertTrue(shelf.getItem(slot).is(Items.BOOK), "the book did not go back into slot " + slot);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void aBookLetGoBeforeItIsOutGoesBackInItsSlot(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
         BlockPos at = shelfNear(helper);

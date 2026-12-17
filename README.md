@@ -4,7 +4,11 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.38.2)
+## Now (0.39.0)
+- **Six kinds of book:** like the six books of a chiseled bookshelf (a short teal one and a short brown one, a wide red-and-gold
+  band on teal and blue, one thin gold band on green, a high one on pink, none on purple). A book pulled from a slot is
+  that slot's kind (and height, for collisions); any other book is one of the six by its identity. The kind is the column
+  of `books.png`; `books.json` lists the model of each kind and each item's row (own colours, or grey with a tint).
 - **Book looks are data:** a book object is drawn from an ordinary block model (`assets/handson/models/book/*.json`, made in
   Blockbench; the pages are set in from the open side) and `assets/handson/books.json`, which gives each kind of book a model and a
   cell of the picture (`textures/block/book/books.png`, 16 by 12 pixel cells), a colour for each enchantment, and

@@ -26,10 +26,10 @@ public final class BookStyles implements ResourceManagerReloadListener {
     private static final ResourceLocation FILE = ResourceLocation.fromNamespaceAndPath("handson", "books.json");
     private static final ResourceLocation DEFAULT_MODEL = ResourceLocation.fromNamespaceAndPath("handson", "book/book");
 
-    /** One look: the model, which cell of the picture its pixels are moved to, and a colour that multiplies the tinted faces. */
+    /** One look: the model, which cell of the picture its pixels are moved to (column: the type; row: coloured, grey or overlay), and a colour that multiplies the tinted faces. */
     public record Style(ResourceLocation model, int column, int row, int tint, int overlayColumn, int overlayRow) {
         public boolean hasOverlay() {
-            return overlayColumn >= 0;
+            return overlayRow >= 0;
         }
     }
 
@@ -39,8 +39,14 @@ public final class BookStyles implements ResourceManagerReloadListener {
     private float offsetX, offsetY = 2, offsetZ;
     private ResourceLocation defaultModel = DEFAULT_MODEL;
     private final Map<String, Style> styles = new HashMap<>();
+    /** The model of each of the six types of book. */
+    private final ResourceLocation[] typeModels = new ResourceLocation[6];
     private final Map<String, Integer> enchantments = new HashMap<>();
-    private Style fallback = new Style(DEFAULT_MODEL, 1, 1, 0xFFFFFF, -1, 0);
+    private Style fallback = new Style(DEFAULT_MODEL, 0, 1, 0x9a9aa8, 0, 2);
+
+    public BookStyles() {
+        java.util.Arrays.fill(typeModels, DEFAULT_MODEL);
+    }
 
     public static BookStyles get() {
         return current;
@@ -77,15 +83,18 @@ public final class BookStyles implements ResourceManagerReloadListener {
             offsetZ = offset.get(2).getAsFloat();
         }
         if (json.has("default_model")) defaultModel = ResourceLocation.parse(json.get("default_model").getAsString());
-        fallback = new Style(defaultModel, fallback.column(), fallback.row(), fallback.tint(), -1, 0);
+        if (json.has("types")) {
+            var types = json.getAsJsonArray("types");
+            for (int i = 0; i < Math.min(6, types.size()); i++) {
+                typeModels[i] = ResourceLocation.parse(types.get(i).getAsJsonObject().get("model").getAsString());
+            }
+        }
         if (json.has("styles")) {
             for (var entry : json.getAsJsonObject("styles").entrySet()) {
                 JsonObject style = entry.getValue().getAsJsonObject();
-                var cell = style.getAsJsonArray("cell");
-                var overlay = style.has("overlay") ? style.getAsJsonArray("overlay") : null;
-                Style made = new Style(style.has("model") ? ResourceLocation.parse(style.get("model").getAsString()) : defaultModel,
-                    cell.get(0).getAsInt(), cell.get(1).getAsInt(), style.has("tint") ? colour(style.get("tint")) : 0xFFFFFF,
-                    overlay == null ? -1 : overlay.get(0).getAsInt(), overlay == null ? 0 : overlay.get(1).getAsInt());
+                Style made = new Style(defaultModel, 0, style.has("row") ? style.get("row").getAsInt() : 0,
+                    style.has("tint") ? colour(style.get("tint")) : 0xFFFFFF, 0,
+                    style.has("overlay_row") ? style.get("overlay_row").getAsInt() : -1);
                 if (entry.getKey().equals("default")) fallback = made;
                 else styles.put(entry.getKey(), made);
             }
@@ -102,8 +111,14 @@ public final class BookStyles implements ResourceManagerReloadListener {
         return (int) Long.parseLong(text, 16) & 0xFFFFFF;
     }
 
-    /** The look of this book: its kind's model and cell, and for an enchanted book the colour of its enchantment. */
-    public Style styleFor(ItemStack stack) {
+    /** The look of this book, of one of the six types: its kind's row, the type's column and model, and for an enchanted book the colour of its enchantment. */
+    public Style styleFor(ItemStack stack, int type) {
+        Style kind = kindOf(stack);
+        int column = Math.floorMod(type, 6);
+        return new Style(typeModels[column], column, kind.row(), kind.tint(), column, kind.overlayRow());
+    }
+
+    private Style kindOf(ItemStack stack) {
         ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
         Style base = styles.getOrDefault(id.toString(), fallback);
         ItemEnchantments stored = stack.get(DataComponents.STORED_ENCHANTMENTS);

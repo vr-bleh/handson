@@ -1,5 +1,5 @@
 {
-  "_readme": "How book objects look. Each style picks a model (assets/handson/models/book/*.json, made in Blockbench) and a cell of the picture (textures/block/book/books.png, cells are 16x24 pixels, [column,row]); a model's pixels always point into cell [0,0] and a style with another cell shifts them there. Cell [0,0] is grey where the model has tintindex 0 (the covers) so it can be coloured: 'tint' multiplies those faces, and an enchanted book uses the colour of its enchantment (first one, highest level) from 'enchantments'. Pixels that must not be coloured (the gold bands) are empty in cell [0,0] and live in cell [2,0], which a style names as 'overlay' and which is drawn untinted over the tinted faces. The pages keep their own colour. Cell [1,0] is the author's own green book, used as it is. draw_offset_px moves only how it is drawn (x sideways, y up, z towards the spine). Models are in 16ths of a block around the middle (8,8,8); the spine faces south (+z).",
+  "_readme": "How book objects look. A book has one of six TYPES (the six books of a chiseled bookshelf: shape, height and bands), and the type is the column of the picture (textures/block/book/books.png, 16x24 pixel cells, six columns). Row 0 is the type's own colours, row 1 is grey so it can be coloured, row 2 is the gold and red-brown bands that must not be coloured. A style says which row: 'row' (0 = the type's own colours, 1 = grey and tinted), 'overlay_row' (2, drawn untinted over the tinted faces) and 'tint'. An enchanted book uses the colour of its enchantment (first one, highest level) from 'enchantments'. 'types' lists the model of each type (short books use book_short). draw_offset_px moves only how it is drawn (x sideways, y up, z towards the spine). Models are in 16ths of a block around the middle (8,8,8); the spine faces south (+z).",
   "cell_px": [
     16,
     24
@@ -9,68 +9,34 @@
     2,
     0
   ],
-  "default_model": "handson:book/book",
   "styles": {
     "minecraft:book": {
-      "cell": [
-        0,
-        0
-      ],
-      "tint": "#a06a38",
-      "overlay": [
-        2,
-        0
-      ]
+      "row": 1,
+      "overlay_row": 2,
+      "tint": "#a06a38"
     },
     "minecraft:writable_book": {
-      "cell": [
-        0,
-        0
-      ],
-      "tint": "#4a3a34",
-      "overlay": [
-        2,
-        0
-      ]
+      "row": 1,
+      "overlay_row": 2,
+      "tint": "#4a3a34"
     },
     "minecraft:written_book": {
-      "cell": [
-        0,
-        0
-      ],
-      "tint": "#c04646",
-      "overlay": [
-        2,
-        0
-      ]
+      "row": 1,
+      "overlay_row": 2,
+      "tint": "#c04646"
     },
     "minecraft:knowledge_book": {
-      "cell": [
-        1,
-        0
-      ]
+      "row": 0
     },
     "minecraft:enchanted_book": {
-      "cell": [
-        0,
-        0
-      ],
-      "tint": "#9b6bff",
-      "overlay": [
-        2,
-        0
-      ]
+      "row": 1,
+      "overlay_row": 2,
+      "tint": "#9b6bff"
     },
     "default": {
-      "cell": [
-        0,
-        0
-      ],
-      "tint": "#9a9aa8",
-      "overlay": [
-        2,
-        0
-      ]
+      "row": 1,
+      "overlay_row": 2,
+      "tint": "#9a9aa8"
     }
   },
   "enchantments": {
@@ -116,5 +82,37 @@
     "minecraft:wind_burst": "#d0d8e0",
     "minecraft:binding_curse": "#5a2a6a",
     "minecraft:vanishing_curse": "#6a2a3a"
-  }
+  },
+  "types": [
+    {
+      "model": "handson:book/book_short",
+      "height": 5,
+      "name": "teal"
+    },
+    {
+      "model": "handson:book/book",
+      "height": 6,
+      "name": "green"
+    },
+    {
+      "model": "handson:book/book",
+      "height": 6,
+      "name": "purple"
+    },
+    {
+      "model": "handson:book/book",
+      "height": 6,
+      "name": "pink"
+    },
+    {
+      "model": "handson:book/book_short",
+      "height": 5,
+      "name": "brown"
+    },
+    {
+      "model": "handson:book/book",
+      "height": 6,
+      "name": "blue"
+    }
+  ]
 }

@@ -45,6 +45,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     /** Held exactly where Visor holds the item, so Visor itself can draw the real item in the hand. */
     private static final EntityDataAccessor<Boolean> VISOR_GRIP =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
+    /** Which of the six shelf books (their height and bands) this is, for a book; -1 until it has been put in or out of a slot. */
+    private static final EntityDataAccessor<Integer> BOOK_TYPE =
+        SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> GUIDED =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
     /** Marks a jukebox whose record was pushed in by hand, so it comes back up by itself. */
@@ -112,8 +115,19 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     public ObjectShape shape() {
         float seen = entityData.get(VISOR_SIZE);
         ObjectShape shape = ObjectShape.of(getItem());
+        if (shape.kind() == ObjectShape.Kind.BOOK) return ObjectShape.book(bookType());
         // A book is as big as a book in a shelf, whatever the hand's item would be drawn at.
         return seen > 0 && shape.kind() != ObjectShape.Kind.BOOK ? shape.scaled(seen) : shape;
+    }
+
+    /** Which of the six shelf books this is (0 to 5, the slots in order): where it came from, else from its identity. */
+    public int bookType() {
+        int type = entityData.get(BOOK_TYPE);
+        return type >= 0 ? type : Math.floorMod(getUUID().hashCode(), 6);
+    }
+
+    public void setBookType(int type) {
+        entityData.set(BOOK_TYPE, Math.floorMod(type, 6));
     }
 
     /** Server: the scale Visor draws this at in the hand, kept as its size from then on. 0 for the default. */
@@ -145,6 +159,8 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     public void beginPull(BlockPos shelfPos, int slot, net.minecraft.core.Direction facing, Vec3 from, Vec3 handAt) {
         shelf = shelfPos;
         shelfSlot = slot;
+        // The book is the one of the six that sits in that slot.
+        setBookType(slot);
         pullFrom = from;
         pullOut = new Vec3(facing.getStepX(), facing.getStepY(), facing.getStepZ());
         pullHand = handAt;
@@ -209,6 +225,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         builder.define(GUIDED, false);
         builder.define(VISOR_SIZE, 0f);
         builder.define(VISOR_GRIP, false);
+        builder.define(BOOK_TYPE, -1);
         builder.define(HAND_FROM, 0f);
         builder.define(DISC_FROM, 0f);
     }
@@ -552,6 +569,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         }
         if (!getItem().isEmpty()) tag.put("Item", getItem().save(registryAccess()));
         if (entityData.get(VISOR_SIZE) > 0) tag.putFloat("VisorSize", entityData.get(VISOR_SIZE));
+        if (entityData.get(BOOK_TYPE) >= 0) tag.putInt("BookType", entityData.get(BOOK_TYPE));
     }
 
     @Override
@@ -561,6 +579,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         jukebox = NbtUtils.readBlockPos(tag, "Jukebox").orElse(null);
         height = tag.getDouble("Height");
         setVisorSize(tag.getFloat("VisorSize"));
+        if (tag.contains("BookType")) setBookType(tag.getInt("BookType"));
         entityData.set(SLOTTED, jukebox != null);
     }
 }
