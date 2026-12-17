@@ -93,10 +93,45 @@ public final class Sockets {
         return best;
     }
 
+    /**
+     * How far into a chiseled bookshelf's recesses a point is (in blocks, 0 at the front), if it is in one; else -1. The
+     * recesses are six sixteenths deep and between the posts, as the shelf model has them.
+     */
+    public static double depthInShelf(Level level, Vec3 at) {
+        BlockPos pos = BlockPos.containing(at);
+        BlockState state = level.getBlockState(pos);
+        if (!state.is(Blocks.CHISELED_BOOKSHELF)) return -1;
+        var facing = state.getValue(HorizontalDirectionalBlock.FACING);
+        double px = at.x - pos.getX(), py = at.y - pos.getY(), pz = at.z - pos.getZ();
+        double depth = -((px - 0.5) * facing.getStepX() + (pz - 0.5) * facing.getStepZ() - 0.5);
+        double across = switch (facing) {
+            case NORTH, SOUTH -> px;
+            default -> pz;
+        };
+        return depth > 0 && depth < 0.375 && across > 1 / 16.0 && across < 15 / 16.0 && py > 0 && py < 1 ? depth : -1;
+    }
+
+    /** The chiseled bookshelf whose recess this point is in, or null. */
+    public static BlockPos shelfAround(Level level, Vec3 at) {
+        return depthInShelf(level, at) >= 0 ? BlockPos.containing(at) : null;
+    }
+
+    /** How many book objects are resting in the recesses of the shelf at this place. */
+    public static int restingBooks(Level level, BlockPos pos) {
+        int count = 0;
+        for (PlacedItem object : level.getEntitiesOfClass(PlacedItem.class, new AABB(pos).deflate(0.01),
+                other -> !other.isRemoved() && other.isAsleep() && !other.isHeld() && !other.isFixture())) {
+            if (object.shape().kind() == ObjectShape.Kind.BOOK && pos.equals(shelfAround(level, object.position()))) count++;
+        }
+        return count;
+    }
+
     /** Let go of a book in front of a free slot of a chiseled bookshelf and it goes in. True if it did. */
     public static boolean intoShelf(ServerPlayer player, PlacedItem object) {
         ItemStack stack = object.getItem();
         if (stack.isEmpty() || stack.getCount() != 1 || object.isRemoved() || !stack.is(ItemTags.BOOKSHELF_BOOKS)) return false;
+        // Let go well inside a recess, it is not a slot: it stays there as an object and rests on the board.
+        if (depthInShelf(object.level(), object.position()) > 0.12) return false;
         ShelfSlot where = shelfSlotAt(object.level(), object.position());
         if (where == null || !(object.level().getBlockEntity(where.pos()) instanceof ChiseledBookShelfBlockEntity shelf)
             || !shelf.getItem(where.slot()).isEmpty()) {

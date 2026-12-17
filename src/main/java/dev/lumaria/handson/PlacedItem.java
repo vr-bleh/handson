@@ -130,6 +130,33 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         entityData.set(BOOK_TYPE, Math.floorMod(type, 6));
     }
 
+    /** Server: the chiseled bookshelf this book is resting in, so that its redstone signal can follow. */
+    private BlockPos shelvedIn;
+
+    private void trackShelf() {
+        BlockPos now = isAsleep() && !isHeld() && !isFixture() && shape().kind() == ObjectShape.Kind.BOOK
+            ? Sockets.shelfAround(level(), position()) : null;
+        if (java.util.Objects.equals(now, shelvedIn)) return;
+        BlockPos before = shelvedIn;
+        shelvedIn = now;
+        tellShelf(before);
+        tellShelf(now);
+    }
+
+    private void tellShelf(BlockPos pos) {
+        if (pos != null) level().updateNeighbourForOutputSignal(pos, level().getBlockState(pos).getBlock());
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        super.remove(reason);
+        if (!level().isClientSide && shelvedIn != null) {
+            BlockPos was = shelvedIn;
+            shelvedIn = null;
+            tellShelf(was);
+        }
+    }
+
     /** Server: the scale Visor draws this at in the hand, kept as its size from then on. 0 for the default. */
     public void setVisorSize(float size) {
         entityData.set(VISOR_SIZE, Float.isFinite(size) ? Math.max(0f, Math.min(1.5f, size)) : 0f);
@@ -243,6 +270,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
             return;
         }
         super.tick();
+        if (!level().isClientSide) trackShelf();
     }
 
     @Override

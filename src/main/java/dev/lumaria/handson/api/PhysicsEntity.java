@@ -665,6 +665,11 @@ public abstract class PhysicsEntity extends Entity {
         return flight != null || isAirborne() || getDeltaMovement().lengthSqr() > 0.003;
     }
 
+    /** Server: it has come to rest and has not moved since. */
+    public boolean isAsleep() {
+        return asleep;
+    }
+
     public void wake() {
         asleep = false;
         stillTicks = 0;
@@ -852,7 +857,7 @@ public abstract class PhysicsEntity extends Entity {
             BlockPos pos = BlockPos.of(k);
             java.util.List<AABB> found = new java.util.ArrayList<>(2);
             for (BlockPos check : new BlockPos[] {pos, pos.below()}) {
-                for (AABB box : level.getBlockState(check).getCollisionShape(level, check).toAabbs()) found.add(box.move(check));
+                for (AABB box : Collide.boxes(level, check, level.getBlockState(check))) found.add(box.move(check));
             }
             return found.toArray(AABB[]::new);
         });
@@ -886,7 +891,7 @@ public abstract class PhysicsEntity extends Entity {
     AABB solidAt(double x, double y, double z) {
         BlockPos pos = BlockPos.containing(x, y, z);
         for (BlockPos check : new BlockPos[] {pos, pos.below()}) {
-            for (AABB box : level().getBlockState(check).getCollisionShape(level(), check).toAabbs()) {
+            for (AABB box : Collide.boxes(level(), check, level().getBlockState(check))) {
                 AABB placed = box.move(check);
                 if (placed.contains(x, y, z)) return placed;
             }

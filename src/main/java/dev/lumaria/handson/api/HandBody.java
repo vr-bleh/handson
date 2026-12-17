@@ -179,7 +179,7 @@ public final class HandBody {
                     BlockPos.containing(region.maxX, region.maxY, region.maxZ))) {
                 // Looking into a chunk that is not loaded would load it, which stalls the game.
                 if (!level.hasChunkAt(pos)) continue;
-                for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
+                for (AABB box : Collide.boxes(level, pos, level.getBlockState(pos))) {
                     AABB placedBox = box.move(pos);
                     if (placedBox.intersects(region)) found.add(placedBox);
                 }

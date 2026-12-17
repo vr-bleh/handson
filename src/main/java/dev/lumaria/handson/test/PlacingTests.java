@@ -1579,6 +1579,36 @@ public class PlacingTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aBookRestingInARecessCountsTowardsTheShelfSignal(GameTestHelper helper) {
+        BlockPos at = shelfNear(helper);
+        var level = helper.getLevel();
+        var state = level.getBlockState(at);
+        helper.assertTrue(state.getAnalogOutputSignal(level, at) == 0, "an empty shelf gives a signal");
+        // Two books let down into the top recess: they fall onto the middle board and lie there.
+        PlacedItem[] books = new PlacedItem[2];
+        for (int i = 0; i < 2; i++) {
+            books[i] = spawn(helper);
+            books[i].setItem(new ItemStack(Items.BOOK));
+            books[i].setPos(at.getX() + 0.3 + 0.4 * i, at.getY() + 0.8, at.getZ() + 0.19);
+        }
+        helper.runAfterDelay(120, () -> {
+            for (PlacedItem book : books) {
+                helper.assertTrue(!book.isRemoved(), "a book vanished");
+                helper.assertTrue(book.getY() > at.getY() + 0.55 && book.getY() < at.getY() + 0.75, "the book is not on the board: " + (book.getY() - at.getY()));
+                helper.assertTrue(book.isAsleep(), "the book is not at rest");
+            }
+            helper.assertTrue(dev.lumaria.handson.Sockets.restingBooks(level, at) == 2, "not two resting: " + dev.lumaria.handson.Sockets.restingBooks(level, at));
+            helper.assertTrue(level.getBlockState(at).getAnalogOutputSignal(level, at) == 2, "the signal is not 2: " + level.getBlockState(at).getAnalogOutputSignal(level, at));
+            // A book taken away takes its count with it.
+            books[0].discard();
+            helper.runAfterDelay(2, () -> {
+                helper.assertTrue(level.getBlockState(at).getAnalogOutputSignal(level, at) == 1, "the signal did not drop");
+                helper.succeed();
+            });
+        });
+    }
+
     @GameTest(template = "empty")
     public static void aBookLetGoBeforeItIsOutGoesBackInItsSlot(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);

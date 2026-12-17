@@ -4,7 +4,11 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.40.0)
+## Now (0.41.0)
+- **Books rest in the shelf, and count:** a chiseled bookshelf is hollow for loose objects and hands now (boards, posts, a back,
+  six-deep recesses), so a book put deep into a recess lies on the board. Let go near the front and it goes into the slot as
+  before. Each book object at rest in a recess adds one to the shelf's comparator signal (the game's own value plus the resting
+  books, up to 15); it follows as books come to rest, move or leave.
 - **The shelf has its own books:** the mod replaces the chiseled bookshelf's model (real recesses) and the six slot books
   with the same small books as the objects (same six kinds, colours, and size), standing on the boards. The "Better
   Bookshelves 3D" pack is no longer needed (switch it off: it would override these). Next: books that rest in the shelf as objects
@@ -162,6 +166,7 @@ hands), `server.hand` (the server's check of a player's hand), `physics.tick` (a
 
 ## Later ideas
 - Turn the item in an item frame by pushing it.
+- Use the same "resting objects count" idea for other blocks (a lectern, a jukebox shelf, a barrel).
 - Move the jukebox onto the same socket code as frames, shelves, lecterns and pots.
 - A Bonelab-style pull with a marked grip point that is easier to grab.
 
