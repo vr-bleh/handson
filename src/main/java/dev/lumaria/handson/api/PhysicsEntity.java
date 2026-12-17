@@ -23,6 +23,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -206,8 +207,88 @@ public abstract class PhysicsEntity extends Entity {
         return body().reachedBy(ball);
     }
 
+    /** Server: which inventory slot holds the real item while this is held in the main hand, or -1. */
+    private int mirrorSlot = -1;
+    /** Tests only: players who get the real item in the hand without being in VR. */
+    public static final java.util.Set<java.util.UUID> MIRROR_TEST_PLAYERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** The item this is, for the real one that stays in the hand while it is held. */
+    protected ItemStack itemForHand() {
+        return ItemStack.EMPTY;
+    }
+
+    /** It is now this item (used up, damaged...): whatever the real one in the hand became. */
+    protected void adoptItem(ItemStack stack) {}
+
+    /** Whether the real item is in the hand slot while this is held. */
+    public boolean isMirrored() {
+        return mirrorSlot >= 0;
+    }
+
+    /**
+     * While it is held in the main hand, the real item sits in the hand too, so the game's own use (swing, eat, place)
+     * works at once, and this object is only what is seen and bumped into. Only for a stack of one into an empty slot.
+     */
+    private void startMirror(ServerPlayer player, InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND || !(MIRROR_TEST_PLAYERS.contains(player.getUUID()) || Hands.isVR(player))) return;
+        ItemStack mine = itemForHand();
+        var inventory = player.getInventory();
+        if (mine.isEmpty() || mine.getCount() != 1 || !inventory.getItem(inventory.selected).isEmpty()) return;
+        inventory.setItem(inventory.selected, mine.copy());
+        mirrorSlot = inventory.selected;
+    }
+
+    /** Let go: the real item leaves the hand and this is that item again (or nothing, if it was used up). */
+    private void endMirror() {
+        if (mirrorSlot < 0) return;
+        int slot = mirrorSlot;
+        mirrorSlot = -1;
+        ServerPlayer player = holder == null ? null : level().getServer().getPlayerList().getPlayer(holder);
+        if (player == null) return;
+        ItemStack real = player.getInventory().getItem(slot);
+        player.getInventory().setItem(slot, ItemStack.EMPTY);
+        adoptItem(real);
+    }
+
+    /** The item has gone somewhere else (into a jukebox, over the shoulder): take the real one out of the hand. */
+    protected void dropMirror() {
+        if (mirrorSlot < 0) return;
+        int slot = mirrorSlot;
+        mirrorSlot = -1;
+        ServerPlayer player = holder == null ? null : level().getServer().getPlayerList().getPlayer(holder);
+        if (player != null) player.getInventory().setItem(slot, ItemStack.EMPTY);
+    }
+
+    /** The player is gone or cannot hold (logged out, died, moved world): their item stays theirs, this is just gone. */
+    private void abandonMirror() {
+        if (mirrorSlot < 0) return;
+        mirrorSlot = -1;
+        adoptItem(ItemStack.EMPTY);
+    }
+
+    /** Keep this the same as the real item: damaged by use, or used up. */
+    private void syncMirror(ServerPlayer player) {
+        if (mirrorSlot < 0) return;
+        ItemStack real = player.getInventory().getItem(mirrorSlot);
+        if (real.isEmpty()) {
+            // Eaten, placed, thrown away or moved: the item is wherever it went; this has nothing left to be.
+            mirrorSlot = -1;
+            adoptItem(ItemStack.EMPTY);
+        } else if (!ItemStack.matches(real, itemForHand())) {
+            adoptItem(real.copy());
+        }
+    }
+
+    /** A mirrored one is never saved: its item is in the player's inventory, and this would be a second copy. */
+    @Override
+    public boolean shouldBeSaved() {
+        return mirrorSlot < 0 && super.shouldBeSaved();
+    }
+
     /** Server: it stays in this hand, at this grip, until {@link #release}. */
     public void hold(ServerPlayer player, InteractionHand hand, HeldGrip grip) {
+        // Passed from one hand to the other: the real item goes back to being this before it goes into the new hand.
+        endMirror();
         stopPull();
         disown();
         holder = player.getUUID();
@@ -217,11 +298,13 @@ public abstract class PhysicsEntity extends Entity {
         entityData.set(HOLDER, player.getId());
         setDeltaMovement(Vec3.ZERO);
         wake();
+        startMirror(player, hand);
         followHand(player);
     }
 
     /** Server: the hand let go. It is loose again, where it is. */
     public void release() {
+        endMirror();
         holder = null;
         entityData.set(HOLDER, -1);
         wake();
@@ -484,9 +567,15 @@ public abstract class PhysicsEntity extends Entity {
         if (player == null && level().getPlayerByUUID(holder) instanceof ServerPlayer found) player = found;
         touches.clear();
         // Gone or dead: it is dropped where it was. Moved to another world: it goes along.
-        if (player == null || !player.isAlive() || player.isSpectator()) release();
-        else if (player.level() != level()) stow(player);
-        else {
+        if (player == null || !player.isAlive() || player.isSpectator()) {
+            abandonMirror();
+            release();
+        } else if (player.level() != level()) {
+            abandonMirror();
+            stow(player);
+        } else {
+            syncMirror(player);
+            if (isRemoved()) return;
             followHand(player);
             guide(player);
         }

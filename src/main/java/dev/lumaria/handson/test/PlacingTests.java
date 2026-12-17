@@ -1312,4 +1312,84 @@ public class PlacingTests {
         helper.assertTrue(player.getMainHandItem().isEmpty(), "an item came from nowhere");
         helper.succeed();
     }
+
+    private static ServerPlayer mirrored(GameTestHelper helper, ItemStack stack) {
+        ServerPlayer player = player(helper, false);
+        PhysicsEntity.MIRROR_TEST_PLAYERS.add(player.getUUID());
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack.copy());
+        new Grip(false, Grip.TAKE_OUT).apply(player);
+        return player;
+    }
+
+    @GameTest(template = "empty")
+    public static void theRealItemStaysInTheHandWhileTheObjectIsHeldAndGoesWhenLetGo(GameTestHelper helper) {
+        try {
+            ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+            sword.setDamageValue(12);
+            ServerPlayer player = mirrored(helper, sword);
+            PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(held != null && held.isMirrored(), "not mirrored");
+            helper.assertTrue(ItemStack.matches(player.getMainHandItem(), sword), "the real item is not in the hand");
+            helper.assertTrue(held.shouldBeSaved() == false, "a mirrored object would be saved as a second copy");
+            new Grip(false, Grip.LET_GO).apply(player);
+            helper.assertTrue(player.getMainHandItem().isEmpty(), "the hand kept the item after letting go");
+            helper.assertTrue(held.isAlive() && held instanceof PlacedItem free && ItemStack.matches(free.getItem(), sword), "it did not come back whole");
+            helper.assertTrue(!held.isMirrored(), "still mirrored");
+            helper.succeed();
+        } finally {
+            PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+        }
+    }
+
+    @GameTest(template = "empty")
+    public static void useOfTheRealItemCarriesOverToTheObject(GameTestHelper helper) {
+        try {
+            ServerPlayer player = mirrored(helper, new ItemStack(Items.DIAMOND_SWORD));
+            PlacedItem held = (PlacedItem) PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+            // Hitting things wears it down: the object follows.
+            player.getMainHandItem().setDamageValue(40);
+            helper.runAfterDelay(3, () -> {
+                helper.assertTrue(held.getItem().getDamageValue() == 40, "the object did not follow the wear: " + held.getItem().getDamageValue());
+                // Eaten or placed: used up, and the object goes with it.
+                player.getInventory().setItem(player.getInventory().selected, ItemStack.EMPTY);
+                helper.runAfterDelay(3, () -> {
+                    helper.assertTrue(held.isRemoved(), "the object stayed after the item was used up");
+                    helper.assertTrue(player.getMainHandItem().isEmpty(), "an item appeared");
+                    PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+                    helper.succeed();
+                });
+            });
+        } catch (RuntimeException e) {
+            PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+            throw e;
+        }
+    }
+
+    @GameTest(template = "empty")
+    public static void nothingIsDuplicatedWhenItIsPutAwayOrLeftBehind(GameTestHelper helper) {
+        try {
+            ServerPlayer player = mirrored(helper, new ItemStack(Items.IRON_PICKAXE));
+            PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+            new Grip(false, Grip.PUT_AWAY).apply(player);
+            int count = 0;
+            for (ItemStack stack : player.getInventory().items) if (stack.is(Items.IRON_PICKAXE)) count++;
+            helper.assertTrue(count == 1, "the pickaxe is in the inventory " + count + " times");
+            helper.assertTrue(held.isRemoved(), "the object stayed");
+            helper.assertTrue(player.getMainHandItem().isEmpty(), "still in the hand after being put away");
+            // A player who is gone while holding: the item stays theirs and the object just goes.
+            ServerPlayer other = mirrored(helper, new ItemStack(Items.IRON_AXE));
+            PhysicsEntity theirs = PhysicsEntity.inHand(other, InteractionHand.MAIN_HAND);
+            other.setHealth(0);
+            helper.runAfterDelay(3, () -> {
+                int axes = helper.getLevel().getEntitiesOfClass(PlacedItem.class, other.getBoundingBox().inflate(8),
+                    found -> found.getItem().is(Items.IRON_AXE) && !found.isRemoved()).size();
+                helper.assertTrue(axes == 0, "an object was left behind: " + axes);
+                PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+                helper.succeed();
+            });
+        } catch (RuntimeException e) {
+            PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+            throw e;
+        }
+    }
 }

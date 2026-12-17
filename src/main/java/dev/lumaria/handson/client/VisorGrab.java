@@ -155,8 +155,9 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         Integer age = swapped.get(type);
         if (age == null) {
             PhysicsEntity held = PhysicsEntity.inHand(player, hand);
+            // With the real item already in the hand (the usual case in VR) there is nothing to swap.
             if (pulled && held != null && !held.isGuided() && !held.isFixture() && gripDown.contains(type)
-                    && game.screen == null) {
+                    && game.screen == null && player.getItemInHand(hand).isEmpty()) {
                 send(new Grip(false, Grip.PUT_IN_HAND));
                 swapped.put(type, 0);
             }

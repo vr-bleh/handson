@@ -1,5 +1,7 @@
 package dev.lumaria.handson.client;
 
+import net.minecraft.world.InteractionHand;
+import dev.lumaria.handson.api.PhysicsEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.lumaria.handson.HandsOn;
@@ -37,14 +39,26 @@ final class HeldDiscPose extends VRHandItemPose {
 
     @Override
     public boolean canApplyPose(AbstractClientPlayer player, HandType hand, ItemStack stack) {
-        // Tools are drawn as the game draws them until they are taken out, and then sit the same way.
-        return stack.is(HandsOn.PLACEABLE)
-            && dev.lumaria.handson.api.ObjectShape.of(stack).kind() != dev.lumaria.handson.api.ObjectShape.Kind.TOOL;
+        if (!stack.is(HandsOn.PLACEABLE)) return false;
+        // Tools are drawn as the game draws them, until they are held as an object: then the real item in the hand is
+        // hidden, and the object is what is seen.
+        return dev.lumaria.handson.api.ObjectShape.of(stack).kind() != dev.lumaria.handson.api.ObjectShape.Kind.TOOL
+            || heldAsObject(player, hand);
+    }
+
+    /** Whether what this hand holds is drawn as an object, so the item in it must not be drawn as well. */
+    private static boolean heldAsObject(AbstractClientPlayer player, HandType hand) {
+        return PhysicsEntity.inHand(player, hand == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND) != null;
     }
 
     @Override
     public void applyPose(PoseStack pose, AbstractClientPlayer player, HandType hand, ItemStack stack,
                           float equip, float partialTick) {
+        // The real item stays in the hand while the object is held; only the object is shown.
+        if (heldAsObject(player, hand)) {
+            pose.scale(0f, 0f, 0f);
+            return;
+        }
         boolean left = (hand == HandType.MAIN) == (player.getMainArm() == HumanoidArm.LEFT);
 
         // Undo what Visor 0.6.1 did to get from the controller to its item position

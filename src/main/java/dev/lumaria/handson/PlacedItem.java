@@ -93,6 +93,16 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     }
 
     @Override
+    protected ItemStack itemForHand() {
+        return getItem();
+    }
+
+    @Override
+    protected void adoptItem(ItemStack stack) {
+        setItem(stack);
+    }
+
+    @Override
     public ObjectShape shape() {
         return ObjectShape.of(getItem());
     }
@@ -236,6 +246,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         box.getPersistentData().putLong(Eject.INSERTED_AT, level().getGameTime());
         click(SoundEvents.WOODEN_BUTTON_CLICK_ON, 1f, 0.8f);
         box.setChanged();
+        dropMirror();
         discard();
     }
 
@@ -381,7 +392,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public boolean intoHand(ServerPlayer player, InteractionHand hand) {
-        if (isFixture() || isGuided() || !isHeldBy(player, hand)) return false;
+        if (isMirrored() || isFixture() || isGuided() || !isHeldBy(player, hand)) return false;
         if (!Hands.give(player, hand, getItem().copy())) return false;
         discard();
         return true;
@@ -391,6 +402,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     public void stow(ServerPlayer player) {
         if (player.getInventory().add(getItem().copy())) {
             playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);
+            dropMirror();
             discard();
         } else {
             release();
