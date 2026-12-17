@@ -67,6 +67,8 @@ public final class DiscBody {
     public final List<Ball> limbs = new ArrayList<>();
     /** Set when another plate that was moving ran into it. */
     public boolean bumped;
+    /** How much of its speed it keeps from one tick to the next: less where it is held back (inside a shelf). */
+    public double drag = 0.99;
 
     public DiscBody(double halfWidth, double halfHeight, double halfThickness) {
         this(halfWidth, halfHeight, halfThickness, false);
@@ -130,6 +132,8 @@ public final class DiscBody {
         /** How fast a limb touched is itself moving. */
         Vector3d moving = new Vector3d();
         double depth, target, push;
+        /** A hand or arm, not a block or another plate. */
+        boolean limb;
     }
 
     /** Move on by one tick. */
@@ -197,14 +201,23 @@ public final class DiscBody {
         }
         for (DiscBody body : bodies) {
             if (body.fixed) continue;
-            body.velocity.mul(0.99);
-            body.spin.mul(body.touching ? 0.96 : 0.99);
+            body.velocity.mul(body.drag);
+            body.spin.mul(body.touching ? Math.min(0.96, body.drag) : 0.99);
         }
     }
 
     private static void solve(List<Contact> contacts) {
         for (Contact c : contacts) {
             c.body.touching = true;
+            // A hand pushing it into a wall: the wall wins. Otherwise the hand drives it deeper and the wall throws it out.
+            if (c.other == null && c.moving.lengthSquared() > 0) {
+                for (Contact w : contacts) {
+                    if (w.body == c.body && w.other == null && w.moving.lengthSquared() == 0 && w.normal.dot(c.normal) < -0.5) {
+                        c.moving.zero();
+                        break;
+                    }
+                }
+            }
             double closing = relative(c).dot(c.normal);
             // Bounce off the world; between plates and limbs just stop going further in.
             if (c.other != null) c.target = closing < -0.03 ? -CLACK * closing : 0;
@@ -234,11 +247,23 @@ public final class DiscBody {
                 c.friction = total;
             }
         }
+        // A hand pressing it into a wall does not get to lift it out of the wall (the two lifts would only cancel and leave it
+        // sunk in the wall): the wall's lift stands, the hand's is dropped.
+        for (Contact c : contacts) {
+            if (!c.limb) continue;
+            for (Contact w : contacts) {
+                if (w.body == c.body && w.other == null && !w.limb && w.normal.dot(c.normal) < -0.5) {
+                    c.depth = 0;
+                    break;
+                }
+            }
+        }
         // Lift each back out of whatever it sank into.
         Map<DiscBody, Vector3d[]> out = new HashMap<>();
         for (Contact c : contacts) {
             boolean shared = c.other != null && !c.other.fixed;
-            Vector3d lift = new Vector3d(c.normal).mul(Math.max(0, c.depth - 0.002) * (shared ? 0.4 : 0.8));
+            // Never more than a couple of centimetres at a time: deep in something it is eased out, not thrown out.
+            Vector3d lift = new Vector3d(c.normal).mul(Math.min(0.02, Math.max(0, c.depth - 0.002) * (shared ? 0.4 : 0.8)));
             Vector3d[] range = out.computeIfAbsent(c.body, key -> new Vector3d[] {new Vector3d(), new Vector3d()});
             range[0].min(lift);
             range[1].max(lift);
@@ -301,11 +326,21 @@ public final class DiscBody {
             Vector3d normal;
             if (distance > 1.0e-6) {
                 normal = point.sub(on, new Vector3d()).div(distance);
+            } else if (boxy) {
+                // The middle of the hand is inside the box: out by the nearest face, not along the thin axis of a plate.
+                Vector3d local = orientation.transformInverse(on.sub(position, new Vector3d()), new Vector3d());
+                double px = halfWidth - Math.abs(local.x), py = halfHeight - Math.abs(local.y), pz = halfThickness - Math.abs(local.z);
+                Vector3d axis = px <= py && px <= pz ? new Vector3d(Math.signum(local.x == 0 ? 1 : local.x), 0, 0)
+                    : py <= pz ? new Vector3d(0, Math.signum(local.y == 0 ? 1 : local.y), 0)
+                    : new Vector3d(0, 0, Math.signum(local.z == 0 ? 1 : local.z));
+                // The hand is on that face's side of the middle, so the box is pushed the other way, away from the hand.
+                normal = orientation.transform(axis.negate());
             } else {
                 normal = orientation.transform(new Vector3d(0, 0, 1));
                 if (normal.dot(position.sub(on, new Vector3d())) < 0) normal.negate();
             }
             Contact contact = contact(point, normal, Math.min(limb.radius() - distance, 0.05));
+            contact.limb = true;
             contact.moving = new Vector3d(limb.velocity());
             contacts.add(contact);
         }
@@ -397,9 +432,12 @@ public final class DiscBody {
         double[] depths = {
             box.maxY - point.y, point.y - box.minY, box.maxX - point.x,
             point.x - box.minX, box.maxZ - point.z, point.z - box.minZ};
+        // The way out is the side it came from, or the side the middle of the body is on: a point that has gone more than
+        // half way through a thin wall (a post of a shelf) would otherwise take the far side and the whole body with it.
         boolean[] cameFrom = {
-            before.y >= box.maxY, before.y <= box.minY, before.x >= box.maxX,
-            before.x <= box.minX, before.z >= box.maxZ, before.z <= box.minZ};
+            before.y >= box.maxY || position.y >= box.maxY, before.y <= box.minY || position.y <= box.minY,
+            before.x >= box.maxX || position.x >= box.maxX, before.x <= box.minX || position.x <= box.minX,
+            before.z >= box.maxZ || position.z >= box.maxZ, before.z <= box.minZ || position.z <= box.minZ};
         Vector3d[] normals = {
             new Vector3d(0, 1, 0), new Vector3d(0, -1, 0), new Vector3d(1, 0, 0),
             new Vector3d(-1, 0, 0), new Vector3d(0, 0, 1), new Vector3d(0, 0, -1)};

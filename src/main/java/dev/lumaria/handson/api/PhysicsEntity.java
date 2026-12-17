@@ -790,6 +790,8 @@ public abstract class PhysicsEntity extends Entity {
         body().orientation.set(getOrientation()).normalize();
         body().fixed = false;
         body().gravity = DiscBody.GRAVITY;
+        // Lying in a shelf's recess it does not slide off at the first knock: the boards and the other books hold it.
+        body().drag = dev.lumaria.handson.Sockets.depthInShelf(level(), position()) > 0 ? 0.82 : 0.99;
         body().limbs.clear();
         return body();
     }

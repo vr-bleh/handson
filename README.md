@@ -4,7 +4,12 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.42.2)
+## Now (0.42.3)
+- **Taps no longer send a book out of the shelf:** (1) a loose box thin-wall escape is fixed: after a point had gone more than half
+  way into a thin wall (a shelf post) it took the far side, and the book with it, so it went straight through the post;
+  (2) a hand pressing a book into a board or wall can no longer lift it back out of the wall, or push the other way with
+  a plate's flat normal when the middle of the hand was inside a box; (3) a book lying in a recess keeps less speed, so a
+  knock moves it a little instead of sliding it out; (4) the most any one correction can lift a body in a step is 2 cm.
 - **A held box is a box:** a held book, block or tool used to be tested against walls only by eight points on a ring round its
   middle, so its corners, thickness and faces went into walls (a book could be pushed into the shelf's board or post). It is
   now filled with balls over its whole outside, so none of it passes through. Discs keep their rim.

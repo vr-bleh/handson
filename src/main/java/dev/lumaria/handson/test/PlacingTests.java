@@ -1548,6 +1548,74 @@ public class PlacingTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void thingsMovingSidewaysDoNotGoThroughTheShelfPost(GameTestHelper helper) {
+        BlockPos at = shelfNear(helper);
+        var shapes = new dev.lumaria.handson.api.ObjectShape[] {dev.lumaria.handson.api.ObjectShape.book(1),
+            dev.lumaria.handson.api.ObjectShape.book(0), dev.lumaria.handson.api.ObjectShape.DISC,
+            dev.lumaria.handson.api.ObjectShape.SMALL, dev.lumaria.handson.api.ObjectShape.BLOCK};
+        String[] names = {"book", "short book", "disc", "small", "block"};
+        for (int k = 0; k < shapes.length; k++) {
+            for (double speed : new double[] {0.05, 0.1, 0.3}) {
+                for (double side : new double[] {1, -1}) {
+                    DiscBody body = shapes[k].makeBody();
+                    body.position.set(at.getX() + 0.5 + side * 0.25, at.getY() + 0.64, at.getZ() + 0.19);
+                    body.orientation.identity();
+                    body.velocity.set(side * speed, 0, 0);
+                    for (int tick = 0; tick < 12; tick++) {
+                        body.step(PhysicsEntity.solidsOf(helper.getLevel()), DiscBody.GRAVITY, java.util.List.of());
+                    }
+                    helper.assertTrue(Math.abs(body.position.x - at.getX() - 0.5) < 0.45,
+                        names[k] + " at " + speed + " went through the post to " + (body.position.x - at.getX()));
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void aTapOnABookInARecessDoesNotSendItOutOfTheShelf(GameTestHelper helper) {
+        BlockPos at = shelfNear(helper);
+        var level = helper.getLevel();
+        double[] speeds = {0.05, 0.1};
+        // Directions the hand can move through the book: into the recess, sideways, down on top of it, and up-and-in.
+        double[][] ways = {{0, 0, 1}, {1, 0, 0}, {-1, 0, 0}, {0, -1, 0}, {0, 0.5, 1}, {0.7, 0, 0.7}};
+        String[] names = {"into", "right", "left", "down", "up-and-in", "diagonal"};
+        int total = speeds.length * ways.length;
+        Vec3 rest = new Vec3(at.getX() + 0.5, at.getY() + 0.64, at.getZ() + 0.19);
+        PlacedItem[] books = new PlacedItem[total];
+        for (int n = 0; n < total; n++) {
+            final int scenario = n;
+            long start = n * 45L;
+            double speed = speeds[n / ways.length];
+            double[] way = ways[n % ways.length];
+            helper.runAfterDelay(start, () -> {
+                books[scenario] = spawn(helper);
+                books[scenario].setItem(new ItemStack(Items.BOOK));
+                books[scenario].setBookType(1);
+                // Resting on the middle board, in the middle of the top recess, standing.
+                books[scenario].setPos(rest.x, rest.y, rest.z);
+            });
+            Vector3d dir = new Vector3d(way[0], way[1], way[2]).normalize();
+            for (int tick = 0; tick < 9; tick++) {
+                final int t = tick;
+                // The hand comes at it from outside it, moving the way it moves, until it has pushed it a little.
+                helper.runAfterDelay(start + 15 + t, () -> books[scenario].touch(new DiscBody.Ball(
+                    new Vector3d(rest.x, rest.y, rest.z).fma(Math.min(-0.25 + t * speed, -0.03), dir), 0.06, new Vector3d(dir).mul(speed))));
+            }
+            helper.runAfterDelay(start + 40, () -> {
+                PlacedItem book = books[scenario];
+                String what = names[scenario % ways.length] + " at " + speed;
+                helper.assertTrue(!book.isRemoved(), what + ": the book is gone");
+                double depth = dev.lumaria.handson.Sockets.depthInShelf(level, book.position());
+                helper.assertTrue(depth > 0, what + ": the book left the recess, now at "
+                    + book.position().subtract(at.getX(), at.getY(), at.getZ()));
+                book.discard();
+            });
+        }
+        helper.runAfterDelay(total * 45L + 20, helper::succeed);
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aBookRestingInARecessCountsTowardsTheShelfSignal(GameTestHelper helper) {
         BlockPos at = shelfNear(helper);

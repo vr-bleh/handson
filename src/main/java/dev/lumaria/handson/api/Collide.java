@@ -18,10 +18,16 @@ import net.minecraft.world.phys.AABB;
 public final class Collide {
     private Collide() {}
 
-    /** The shelf facing north, front at z = 0, in blocks: three boards, two posts, and the back. */
+    /**
+     * The shelf facing north, front at z = 0, in sixteenths: three boards and two posts, each the whole depth of the block,
+     * then the back. They overlap on purpose, boards first: a point of an object that sank a hair below a board where the
+     * post is, or into the back where the board is, is then in the board and is pushed up out of it, not through the wall
+     * (the way out of a box beside another box is never taken, so with thin boards butting a post it was out through the
+     * post).
+     */
     private static final double[][] SHELF = {
-        {1, 15, 0, 15, 16, 6}, {1, 7, 0, 15, 9, 6}, {1, 0, 0, 15, 1, 6},
-        {0, 0, 0, 1, 16, 6}, {15, 0, 0, 16, 16, 6}, {0, 0, 6, 16, 16, 16}};
+        {0, 15, 0, 16, 16, 16}, {0, 7, 0, 16, 9, 16}, {0, 0, 0, 16, 1, 16},
+        {0, 0, 0, 1, 16, 16}, {15, 0, 0, 16, 16, 16}, {0, 0, 6, 16, 16, 16}};
 
     private static final java.util.Map<Direction, List<AABB>> SHELVES = new java.util.EnumMap<>(Direction.class);
 
