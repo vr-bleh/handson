@@ -4,7 +4,7 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.27.1)
+## Now (0.27.2)
 - **Stats:** Speed and Strength, 1 to 10 (5 is normal). Take "Hands On Stats" from the Hands On creative tab and use
   it to open the menu. Speed: walking, and how fast climbing pulls you. Strength: how hard you pull on a
   handle (so how heavy a ship you can move, with the aero add-on), how hard you shove ships, and how hard you throw. Pulling and
@@ -45,7 +45,8 @@ Not yet reviewed line by line.
   plate, a block (add `#minecraft:planks` to the tag to see) a small cube, anything else a small flat plate, each held
   by its edge at its own distance from the hand. With one of these in your hand, the grip takes it out as an object (as
   it does for discs), and dropping it in VR leaves it at your hand.
-  Tools are held by the handle with the blade pointing away. **Mod items** work the same way with nothing to do: a
+  Tools sit exactly as the game draws a handheld item in a VR hand (and are left to the game while still in your
+  hand), with your hand on the handle. **Mod items** work the same way with nothing to do: a
   tool made with the game's tool data, a bow or a block item gets its shape automatically, anything else is a small
   flat plate, and each item keeps all its data (enchantments, damage, custom data) while it is an object. To fix a
   shape, put the item in one of the tags `handson:shape_tool`, `shape_block`, `shape_small` or `shape_disc`, and to let

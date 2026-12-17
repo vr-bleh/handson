@@ -37,7 +37,9 @@ final class HeldDiscPose extends VRHandItemPose {
 
     @Override
     public boolean canApplyPose(AbstractClientPlayer player, HandType hand, ItemStack stack) {
-        return stack.is(HandsOn.PLACEABLE);
+        // Tools are drawn as the game draws them until they are taken out, and then sit the same way.
+        return stack.is(HandsOn.PLACEABLE)
+            && dev.lumaria.handson.api.ObjectShape.of(stack).kind() != dev.lumaria.handson.api.ObjectShape.Kind.TOOL;
     }
 
     @Override

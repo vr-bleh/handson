@@ -1269,16 +1269,17 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
-    public static void aToolIsHeldByItsHandleWithTheBladePointingAway(GameTestHelper helper) {
+    public static void aToolSitsAsTheGameDrawsAHandheldItem(GameTestHelper helper) {
         var grip = dev.lumaria.handson.api.ObjectShape.TOOL.grip();
+        // The sprite's tip direction, handle to tip, in the controller's frame (the extra half turn is the "fixed" display's).
+        Quaternionf drawn = new Quaternionf(grip.turn()).rotateY((float) Math.PI);
+        Vector3f tip = drawn.transform(new Vector3f(1, 1, 0).normalize());
+        System.out.println("Hands On tool tip in the controller frame: " + tip + " middle " + grip.offset());
+        // In this frame the game's own handheld tool points along the controller's forward axis (y), a little up.
+        helper.assertTrue(tip.y > 0.8, "the blade does not point forward: " + tip);
+        // The hand is on the handle: the sprite's handle point, turned as the object is, is at the controller.
         float size = dev.lumaria.handson.api.ObjectShape.TOOL.size();
-        // The sprite's tip direction, handle to tip, in the hand's own frame.
-        Vector3f tip = grip.turn().transform(new Vector3f(1, 1, 0).normalize());
-        helper.assertTrue(tip.z < -0.99, "the blade does not point away from the hand: " + tip);
-        // The flat of the blade faces sideways, and the handle is at the hand.
-        Vector3f flat = grip.turn().transform(new Vector3f(0, 0, 1));
-        helper.assertTrue(Math.abs(flat.x) > 0.99, "the blade's flat does not face sideways: " + flat);
-        Vector3f handle = grip.turn().transform(new Vector3f(-size * 0.28f, -size * 0.28f, 0)).add(grip.offset());
+        Vector3f handle = grip.turn().transform(new Vector3f(size * 0.28f, -size * 0.28f, 0f)).add(grip.offset());
         helper.assertTrue(handle.length() < 1.0e-4, "the hand is not at the handle: " + handle);
         // A stick is held like a tool too, and things from other mods can be told which shape they are by tag.
         helper.assertTrue(dev.lumaria.handson.api.ObjectShape.of(new ItemStack(Items.STICK)) == dev.lumaria.handson.api.ObjectShape.TOOL, "a stick");

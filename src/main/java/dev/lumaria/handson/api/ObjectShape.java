@@ -9,6 +9,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -67,19 +68,39 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
     }
 
     /**
-     * How it sits in the hand. Tools are held by the handle: their sprite runs from the handle in one corner to the tip
-     * in the opposite one, so that diagonal points away from the hand and the flat of the blade faces sideways. Other
-     * things are held by the edge, out in front.
+     * How it sits in the hand. Tools sit exactly as the game and Visor already draw a handheld tool in a VR hand, so a
+     * tool looks the same in your hand and as an object. Other things are held by the edge, out in front.
      */
     public HeldGrip grip() {
         if (kind != Kind.TOOL) {
             return new HeldGrip(new Vector3f(0, 0, -rim()), new Quaternionf().rotationY((float) (Math.PI / 2)));
         }
-        // Handle to tip along the sprite's diagonal becomes handle to tip away from the hand, the blade's flat facing
-        // sideways, and the hand is a quarter of the way in from the handle's corner.
-        Quaternionf turn = new Quaternionf().rotationY((float) (Math.PI / 2)).rotateZ((float) (-Math.PI / 4));
-        Vector3f handle = new Vector3f(-size * 0.28f, -size * 0.28f, 0);
+        // The way the game turns a handheld item. The object is drawn through the "fixed" display, which already turns
+        // it half way round, so that is taken off again.
+        Quaternionf turn = vanillaHandheld().getNormalizedRotation(new Quaternionf()).rotateY((float) Math.PI).normalize();
+        // The hand goes on the handle: a little in from the sprite's lower corner, which the fixed display has
+        // swung to the other side.
+        Vector3f handle = new Vector3f(size * 0.28f, -size * 0.28f, 0f);
         return new HeldGrip(turn.transform(handle).negate(), turn);
+    }
+
+    /**
+     * Where Visor puts a handheld item, from the controller: its chain of turns from the controller to the item's
+     * place in the hand (the same one {@code HeldDiscPose} undoes), then the model's own display setting for a handheld
+     * item, which is the same for both hands.
+     */
+    static Matrix4f vanillaHandheld() {
+        Matrix4f m = new Matrix4f();
+        m.scale(0.9375f);
+        m.rotateX((float) Math.toRadians(-90)).rotateY((float) Math.PI);
+        m.translate(0f, 0.65f, 0f).translate(0f, -0.65f, 0f);
+        m.rotateX((float) Math.toRadians(-90)).rotateY((float) Math.PI);
+        m.translate(0f, 0.125f, 0.625f);
+        // item/handheld: rotation 0, -90, 55; translation 0, 4, 0.5 (sixteenths); scale 0.85
+        m.translate(0f, 4f / 16f, 0.5f / 16f);
+        m.rotate(new Quaternionf().rotationXYZ(0f, (float) Math.toRadians(-90), (float) Math.toRadians(55)));
+        m.scale(0.85f);
+        return m;
     }
 
     /** How far in front of the hand its middle is when held by the rim. */
