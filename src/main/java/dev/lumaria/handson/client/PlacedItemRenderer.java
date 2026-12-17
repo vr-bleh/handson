@@ -53,46 +53,45 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
         super.render(entity, yaw, partialTick, pose, buffers, light);
     }
 
-    /** The six book faces of the bookshelf's own texture, as pixel boxes (u0, v0, u1, v1) of its 32 by 16 picture. */
-    private static final int[][] SPINES = {
-        {1, 9, 5, 15}, {6, 10, 10, 15}, {11, 9, 15, 15}, {1, 2, 5, 7}, {6, 1, 10, 7}, {11, 1, 15, 7}};
-
-    /** A book is a box like the ones in a shelf: the spine (the front, +z) out, in the shelf's own colours. */
+    /** A book is a box like the ones in a shelf, the spine (the front, +z) out, drawn from the book styles. */
     private void drawBook(PlacedItem entity, PoseStack pose, MultiBufferSource buffers, int light) {
-        var shape = entity.shape();
-        float hx = (float) shape.halfWidth(), hy = (float) shape.halfHeight(), hz = (float) shape.halfThick();
-        var sprite = net.minecraft.client.Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS)
-            .apply(ResourceLocation.withDefaultNamespace("block/chiseled_bookshelf_occupied"));
-        int[] box = SPINES[Math.floorMod(entity.getId(), SPINES.length)];
-        float u0 = sprite.getU0() + (sprite.getU1() - sprite.getU0()) * box[0] / 32f;
-        float u1 = sprite.getU0() + (sprite.getU1() - sprite.getU0()) * box[2] / 32f;
-        float v0 = sprite.getV0() + (sprite.getV1() - sprite.getV0()) * box[1] / 16f;
-        float v1 = sprite.getV0() + (sprite.getV1() - sprite.getV0()) * box[3] / 16f;
-        var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityCutout(TextureAtlas.LOCATION_BLOCKS));
+        BookStyles styles = BookStyles.get();
+        BookStyles.Style style = styles.styleFor(entity.getItem());
+        float[] half = styles.half();
+        float[] shift = styles.offset();
+        float hx = half[0], hy = half[1], hz = half[2];
+        int r = (style.tint() >> 16) & 255, g = (style.tint() >> 8) & 255, b = style.tint() & 255;
+        var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityCutout(styles.texture()));
+        pose.pushPose();
+        pose.translate(shift[0], shift[1], shift[2]);
         var last = pose.last();
-        // Each face: a corner, the way across, the way up, and its normal; the sides are a little darker.
-        float[][] faces = {
-            {-hx, -hy, hz, 2 * hx, 0, 0, 0, 2 * hy, 0, 0, 0, 1, 255},
-            {hx, -hy, -hz, -2 * hx, 0, 0, 0, 2 * hy, 0, 0, 0, -1, 200},
-            {hx, -hy, hz, 0, 0, -2 * hz, 0, 2 * hy, 0, 1, 0, 0, 215},
-            {-hx, -hy, -hz, 0, 0, 2 * hz, 0, 2 * hy, 0, -1, 0, 0, 215},
-            {-hx, hy, hz, 2 * hx, 0, 0, 0, 0, -2 * hz, 0, 1, 0, 235},
-            {-hx, -hy, -hz, 2 * hx, 0, 0, 0, 0, 2 * hz, 0, -1, 0, 170},
+        // Each face: its name, a corner, the way across, the way up, its normal, and how bright it is.
+        Object[][] faces = {
+            {"front", new float[] {-hx, -hy, hz, 2 * hx, 0, 0, 0, 2 * hy, 0, 0, 0, 1}, 1f},
+            {"back", new float[] {hx, -hy, -hz, -2 * hx, 0, 0, 0, 2 * hy, 0, 0, 0, -1}, 0.8f},
+            {"right", new float[] {hx, -hy, hz, 0, 0, -2 * hz, 0, 2 * hy, 0, 1, 0, 0}, 0.85f},
+            {"left", new float[] {-hx, -hy, -hz, 0, 0, 2 * hz, 0, 2 * hy, 0, -1, 0, 0}, 0.85f},
+            {"top", new float[] {-hx, hy, hz, 2 * hx, 0, 0, 0, 0, -2 * hz, 0, 1, 0}, 0.95f},
+            {"bottom", new float[] {-hx, -hy, -hz, 2 * hx, 0, 0, 0, 0, 2 * hz, 0, -1, 0}, 0.65f},
         };
-        for (float[] f : faces) {
-            int c = (int) f[12];
+        for (Object[] face : faces) {
+            float[] f = (float[]) face[1];
+            float shade = (float) face[2];
+            float[] uv = styles.uv((String) face[0], style);
             float[][] corners = {
                 {f[0], f[1], f[2]},
                 {f[0] + f[3], f[1] + f[4], f[2] + f[5]},
                 {f[0] + f[3] + f[6], f[1] + f[4] + f[7], f[2] + f[5] + f[8]},
                 {f[0] + f[6], f[1] + f[7], f[2] + f[8]}};
-            float[][] uv = {{u0, v1}, {u1, v1}, {u1, v0}, {u0, v0}};
+            float[][] corner = {{uv[0], uv[3]}, {uv[2], uv[3]}, {uv[2], uv[1]}, {uv[0], uv[1]}};
             for (int i = 0; i < 4; i++) {
-                buffer.addVertex(last, corners[i][0], corners[i][1], corners[i][2]).setColor(c, c, c, 255)
-                    .setUv(uv[i][0], uv[i][1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                buffer.addVertex(last, corners[i][0], corners[i][1], corners[i][2])
+                    .setColor((int) (r * shade), (int) (g * shade), (int) (b * shade), 255)
+                    .setUv(corner[i][0], corner[i][1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
                     .setNormal(last, f[9], f[10], f[11]);
             }
         }
+        pose.popPose();
     }
 
     @Override

@@ -4,7 +4,11 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.36.1)
+## Now (0.37.0)
+- **Book looks are data:** how a book object is drawn comes from `assets/handson/books.json` and `textures/book/books.png`
+  (so a resource pack can change it): a cell of colours per kind of book (brown book, dark book and quill, reddish written
+  book, green knowledge book), a colour per enchantment for enchanted books, the box size and where it is drawn
+  (`draw_offset_px`, default 2 pixels up). Editable art is also kept in `art-for-books/`.
 - **Books are 3D boxes:** a book object (anything in the `bookshelf_books` tag) is drawn as a box the size of a shelf book (4 by 6
   by 6 sixteenths, spine out) in the shelf's own book colours, and collides as that box, so it looks like the book in
   the shelf the whole way out of it.

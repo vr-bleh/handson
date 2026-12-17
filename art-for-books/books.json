@@ -1,0 +1,143 @@
+{
+  "_readme": "Edit this file and books.png (same folder structure as the mod's assets). Cells are 16x12 pixels; each style names a cell [column,row]. Faces are pixel boxes [x,y,width,height] inside a cell. 'tint' multiplies the cell's colours; enchanted books use the colour of their enchantment (first one, highest level) from 'enchantments'. draw_offset_px moves only how the book is drawn (x = sideways, y = up, z = towards the spine side). box_px is only how big it is drawn: width, height, depth.",
+  "texture": "handson:textures/book/books.png",
+  "texture_size": [
+    64,
+    48
+  ],
+  "cell_px": [
+    16,
+    12
+  ],
+  "faces": {
+    "front": [
+      0,
+      0,
+      4,
+      6
+    ],
+    "back": [
+      4,
+      0,
+      4,
+      6
+    ],
+    "left": [
+      8,
+      0,
+      6,
+      6
+    ],
+    "right": [
+      0,
+      6,
+      6,
+      6
+    ],
+    "top": [
+      6,
+      6,
+      4,
+      6
+    ],
+    "bottom": [
+      10,
+      6,
+      4,
+      6
+    ]
+  },
+  "box_px": [
+    4,
+    6,
+    6
+  ],
+  "draw_offset_px": [
+    0,
+    2,
+    0
+  ],
+  "styles": {
+    "minecraft:book": {
+      "cell": [
+        0,
+        0
+      ]
+    },
+    "minecraft:writable_book": {
+      "cell": [
+        1,
+        0
+      ]
+    },
+    "minecraft:written_book": {
+      "cell": [
+        2,
+        0
+      ]
+    },
+    "minecraft:knowledge_book": {
+      "cell": [
+        3,
+        0
+      ]
+    },
+    "minecraft:enchanted_book": {
+      "cell": [
+        0,
+        1
+      ],
+      "tint": "#9b6bff"
+    },
+    "default": {
+      "cell": [
+        1,
+        1
+      ]
+    }
+  },
+  "enchantments": {
+    "minecraft:protection": "#4a7fd8",
+    "minecraft:fire_protection": "#e8832f",
+    "minecraft:blast_protection": "#8a8f98",
+    "minecraft:projectile_protection": "#8fd0ee",
+    "minecraft:feather_falling": "#e4eef8",
+    "minecraft:respiration": "#3cc8d0",
+    "minecraft:aqua_affinity": "#2f9a9a",
+    "minecraft:thorns": "#4f9a3a",
+    "minecraft:depth_strider": "#2a6fc8",
+    "minecraft:frost_walker": "#a8dcf2",
+    "minecraft:soul_speed": "#7a5a3a",
+    "minecraft:swift_sneak": "#1f6a6a",
+    "minecraft:sharpness": "#d84646",
+    "minecraft:smite": "#e0b83a",
+    "minecraft:bane_of_arthropods": "#2f6a2a",
+    "minecraft:knockback": "#d88a3a",
+    "minecraft:fire_aspect": "#e85a1f",
+    "minecraft:looting": "#e8d23a",
+    "minecraft:sweeping_edge": "#c8ccd4",
+    "minecraft:mending": "#4ad89a",
+    "minecraft:unbreaking": "#6a7fa8",
+    "minecraft:efficiency": "#f0d850",
+    "minecraft:silk_touch": "#f4f4f4",
+    "minecraft:fortune": "#f0b830",
+    "minecraft:power": "#e8782a",
+    "minecraft:punch": "#d89a4a",
+    "minecraft:flame": "#e84a2a",
+    "minecraft:infinity": "#a05ae8",
+    "minecraft:luck_of_the_sea": "#2a5ac8",
+    "minecraft:lure": "#3ab8e0",
+    "minecraft:loyalty": "#3a78d8",
+    "minecraft:impaling": "#2a9a8a",
+    "minecraft:riptide": "#5ab8f0",
+    "minecraft:channeling": "#f0ecb0",
+    "minecraft:multishot": "#e86aa8",
+    "minecraft:quick_charge": "#f0e060",
+    "minecraft:piercing": "#9aa0a8",
+    "minecraft:density": "#8a6a4a",
+    "minecraft:breach": "#a8503a",
+    "minecraft:wind_burst": "#d0d8e0",
+    "minecraft:binding_curse": "#5a2a6a",
+    "minecraft:vanishing_curse": "#6a2a3a"
+  }
+}
