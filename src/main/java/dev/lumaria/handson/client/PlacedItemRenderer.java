@@ -25,6 +25,8 @@ public class PlacedItemRenderer extends EntityRenderer<PlacedItem> {
 
     @Override
     public void render(PlacedItem entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+        // Held here as a tool or food: Visor draws the real item in the hand, so this is not drawn as well.
+        if (HeldDiscPose.realItemShownFor(entity)) return;
         pose.pushPose();
         // In this player's hand, or just thrown by them, it is drawn from what this computer knows.
         PhysicsEntity.Pose here = entity.drawnHere(partialTick);

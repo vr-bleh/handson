@@ -4,7 +4,10 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.31.0)
+## Now (0.31.1)
+- **Tools, bows and food look exactly as Visor holds them:** the real item in the hand is drawn by Visor (its own pose, the
+  nocked arrow, the crosshair) and the object is not drawn for you. Others still see the object. Discs and blocks are drawn
+  as objects.
 - **Blocks, food and bows are objects too:** every block, every food and every bow or crossbow can be grabbed like a tool
   (the tag `handson:not_objects` removes any item from that, and holds the Stats menu item). With a free left-hand slot
   chosen in Visor, the real item is in that hand too. If the left hand has no slot, an action-bar message says so.

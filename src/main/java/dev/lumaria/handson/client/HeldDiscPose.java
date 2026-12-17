@@ -57,14 +57,31 @@ final class HeldDiscPose extends VRHandItemPose {
         return true;
     }
 
+    /**
+     * Tools, bows and food are shown by Visor itself, exactly as it holds them, using the real item that stays in the
+     * hand: its own pose, the nocked arrow, the crosshair. The object is only there to be felt, so it is not drawn.
+     */
+    static boolean visorShows(ItemStack stack) {
+        return !stack.isEmpty() && (dev.lumaria.handson.api.ObjectShape.of(stack).kind() == dev.lumaria.handson.api.ObjectShape.Kind.TOOL
+            || stack.has(net.minecraft.core.component.DataComponents.FOOD));
+    }
+
+    /** Whether this computer's player holds that object in a hand where Visor draws the real item instead. */
+    static boolean realItemShownFor(PhysicsEntity thing) {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return false;
+        for (InteractionHand hand : InteractionHand.values()) {
+            if (thing.isHeldBy(player, hand)) return visorShows(player.getItemInHand(hand));
+        }
+        return false;
+    }
+
     @Override
     public boolean canApplyPose(AbstractClientPlayer player, HandType hand, ItemStack stack) {
         if (!HandsOn.canBeObject(stack)) return false;
         if (justLetGo(hand, stack)) return true;
-        // Tools are drawn as the game draws them, until they are held as an object: then the real item in the hand is
-        // hidden, and the object is what is seen.
-        return dev.lumaria.handson.api.ObjectShape.of(stack).kind() != dev.lumaria.handson.api.ObjectShape.Kind.TOOL
-            || heldAsObject(player, hand);
+        if (visorShows(stack)) return false;
+        return true;
     }
 
     /** Whether what this hand holds is drawn as an object, so the item in it must not be drawn as well. */
