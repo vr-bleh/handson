@@ -116,6 +116,8 @@ public record Stats(int speed, int strength) implements CustomPacketPayload {
             speed.addOrUpdateTransientModifier(new AttributeModifier(SPEED_MODIFIER, stats.speedScale() - 1,
                 AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }
-        PacketDistributor.sendToPlayer(player, stats);
+        // Only to a game that has it: a player without this mod (or with another version) cannot take the
+        // message, and sending it anyway throws while they are joining.
+        if (player.connection != null && player.connection.hasChannel(TYPE)) PacketDistributor.sendToPlayer(player, stats);
     }
 }

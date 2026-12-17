@@ -135,7 +135,9 @@ final class SableShips {
             heaviest = Math.max(heaviest, mass == null || mass.isInvalid() ? Double.POSITIVE_INFINITY : mass.getMass());
         }
         float share = Double.isInfinite(heaviest) ? 1f : (float) (heaviest / (heaviest + PLAYER_MASS));
-        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, new Hold.Heft(share));
+        if (player.connection != null && player.connection.hasChannel(Hold.Heft.TYPE)) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, new Hold.Heft(share));
+        }
     }
 
     /**
