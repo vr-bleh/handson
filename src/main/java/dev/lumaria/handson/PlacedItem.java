@@ -39,6 +39,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.ITEM_STACK);
     private static final EntityDataAccessor<Boolean> SLOTTED =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
+    /** How big Visor draws it in the hand, as the model scale; 0 when it has not been held that way. */
+    private static final EntityDataAccessor<Float> VISOR_SIZE =
+        SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> GUIDED =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
     /** Marks a jukebox whose record was pushed in by hand, so it comes back up by itself. */
@@ -104,8 +107,18 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public ObjectShape shape() {
-        return ObjectShape.of(getItem());
+        float seen = entityData.get(VISOR_SIZE);
+        ObjectShape shape = ObjectShape.of(getItem());
+        return seen > 0 ? shape.scaled(seen) : shape;
     }
+
+    /** Server: the scale Visor draws this at in the hand, kept as its size from then on. 0 for the default. */
+    public void setVisorSize(float size) {
+        entityData.set(VISOR_SIZE, Float.isFinite(size) ? Math.max(0f, Math.min(1.5f, size)) : 0f);
+    }
+
+    /** Where a pulled one is taken once it arrives: how Visor would have it, if the player said. */
+    private HeldGrip pullGrip;
 
     public void setItem(ItemStack stack) {
         entityData.set(ITEM, stack);
@@ -117,6 +130,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         builder.define(ITEM, ItemStack.EMPTY);
         builder.define(SLOTTED, false);
         builder.define(GUIDED, false);
+        builder.define(VISOR_SIZE, 0f);
         builder.define(HAND_FROM, 0f);
         builder.define(DISC_FROM, 0f);
     }
@@ -368,7 +382,10 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         double distance = position().distanceTo(Hands.position(player, hand));
         if (grip != null && (isHeld() || distance <= 1)) hold(player, hand, grip);
         else if (isHeld() || distance <= TOUCHING) hold(player, hand, HeldGrip.byTheRim(shape()));
-        else pullTo(player, hand);
+        else {
+            pullGrip = grip;
+            pullTo(player, hand);
+        }
     }
 
     /** A grip that leaves it turned as it is; brought to the hand if the hand is not at it. */
@@ -387,7 +404,8 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     @Override
     protected void reachedHand(ServerPlayer player, InteractionHand hand) {
         // If the hand was filled on the way, it just drops.
-        if (canGrab(player, hand)) hold(player, hand, HeldGrip.byTheRim(shape()));
+        if (canGrab(player, hand)) hold(player, hand, pullGrip != null ? pullGrip : HeldGrip.byTheRim(shape()));
+        pullGrip = null;
     }
 
     @Override
@@ -447,6 +465,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
             tag.putDouble("Height", height);
         }
         if (!getItem().isEmpty()) tag.put("Item", getItem().save(registryAccess()));
+        if (entityData.get(VISOR_SIZE) > 0) tag.putFloat("VisorSize", entityData.get(VISOR_SIZE));
     }
 
     @Override
@@ -455,6 +474,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         super.readAdditionalSaveData(tag);
         jukebox = NbtUtils.readBlockPos(tag, "Jukebox").orElse(null);
         height = tag.getDouble("Height");
+        setVisorSize(tag.getFloat("VisorSize"));
         entityData.set(SLOTTED, jukebox != null);
     }
 }

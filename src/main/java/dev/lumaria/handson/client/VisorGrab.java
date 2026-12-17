@@ -264,7 +264,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             if (HandsOn.canBeObject(player.getItemInHand(mcHand))) {
                 claimed.add(hand);
                 event.setCanceled(true);
-                send(new Grip(offhand, Grip.TAKE_OUT));
+                send(takeOut(player, hand, offhand));
             } else if (player.getItemInHand(mcHand).isEmpty()) {
                 if (PhysicsEntity.inHand(player, mcHand) == null) {
                     Entity item = target(player, hand);
@@ -309,6 +309,24 @@ public final class VisorGrab implements VisorAddon, VREventListener {
 
     private static void send(Grip grip) {
         PacketDistributor.sendToServer(grip);
+    }
+
+    /** How Visor holds that item in that hand, as a packet's worth, or null for items that are held by the rim. */
+    private static VisorFrame.Frame visorWay(LocalPlayer player, HandType type, ItemStack stack) {
+        if (stack.isEmpty() || dev.lumaria.handson.api.ObjectShape.of(stack).kind() == dev.lumaria.handson.api.ObjectShape.Kind.DISC) {
+            return null;
+        }
+        return VisorFrame.of(player, type, stack);
+    }
+
+    /** Squeezing an item in the hand: it becomes an object held exactly as Visor holds the item. */
+    private static Grip takeOut(LocalPlayer player, HandType type, boolean offhand) {
+        InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        VisorFrame.Frame way = visorWay(player, type, player.getItemInHand(hand));
+        if (way == null) return new Grip(offhand, Grip.TAKE_OUT);
+        Profile.note("take out the Visor way: scale " + way.scale() + ", offset " + way.offset());
+        return new Grip(offhand, Grip.TAKE_OUT, new Vector3f(), new Vector3f(),
+            Optional.of(new Vec3(way.offset())), way.turn(), way.scale());
     }
 
     /** Opening the grip: put it away over the shoulder, else let it go as fast as the hand was. */
@@ -437,7 +455,13 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     /** Within this of its surface, a hand takes it where it is instead of by the usual grip. */
     private static final double IN_HAND = 0.25;
 
-    /** The grab, with the grip exactly as it looks: the touched spot comes to the hand. */
+    /** Within this of the place Visor has the hand on an item, a grab takes it that way. */
+    private static final double GRIP_POINT = 0.15;
+
+    /**
+     * The grab. Touching it takes it where it is touched, the grip exactly as it looks. Close to the place Visor has the
+     * hand on it, or from too far to touch (it is pulled in), it is taken the way Visor holds that item.
+     */
     private Grip closing(boolean offhand, HandType type, Entity item) {
         var local = VisorAPI.client().getVRLocalPlayer();
         if (local == null || local.getPoseData() == null || !(item instanceof PhysicsEntity thing)) {
@@ -446,12 +470,26 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         VRPose pose = local.getPoseData().getHand(type);
         Vec3 hand = pose.getPositionVec3().add(HandCollision.offset(type));
         Vec3 touched = thing.nearestPoint(hand, 1f);
-        if (touched.distanceTo(hand) > IN_HAND) return new Grip(offhand, item.getId());
+        ItemStack stack = item instanceof PlacedItem placed ? placed.getItem() : ItemStack.EMPTY;
+        VisorFrame.Frame way = visorWay(Minecraft.getInstance().player, type, stack);
+        if (touched.distanceTo(hand) > IN_HAND) {
+            return way == null ? new Grip(offhand, item.getId()) : new Grip(offhand, item.getId(), new Vector3f(),
+                new Vector3f(), Optional.of(new Vec3(way.offset())), way.turn(), way.scale());
+        }
+        if (way != null) {
+            // Where on the object the hand is in Visor's hold, in the world now.
+            Vector3f inObject = new Quaternionf(way.turn()).conjugate().transform(new Vector3f(way.offset()).negate());
+            Vec3 point = thing.position().add(new Vec3(thing.getOrientation(1f).transform(inObject)));
+            if (point.distanceTo(hand) <= GRIP_POINT) {
+                return new Grip(offhand, item.getId(), new Vector3f(), new Vector3f(),
+                    Optional.of(new Vec3(way.offset())), way.turn(), way.scale());
+            }
+        }
         Vec3 middle = thing.position().subtract(touched);
         HeldGrip grip = HeldGrip.from(middle.toVector3f(), thing.getOrientation(1f),
             pose.getRotation().getNormalizedRotation(new Quaternionf()));
         return new Grip(offhand, item.getId(), new Vector3f(), new Vector3f(),
-            Optional.of(new Vec3(grip.offset())), grip.turn());
+            Optional.of(new Vec3(grip.offset())), grip.turn(), way == null ? 0f : way.scale());
     }
 
     private Vector3f speed(HandType hand) {

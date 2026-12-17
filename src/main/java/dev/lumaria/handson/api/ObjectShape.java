@@ -62,6 +62,13 @@ public record ObjectShape(Kind kind, float size, double halfWidth, double halfHe
         return SMALL;
     }
 
+    /** The same sort of thing at another scale (what Visor draws it at in the hand). */
+    public ObjectShape scaled(float newSize) {
+        if (newSize <= 0 || size <= 0) return this;
+        double k = newSize / size;
+        return new ObjectShape(kind, newSize, halfWidth * k, halfHeight * k, halfThick * k, (float) (shift * k));
+    }
+
     /** The physics body for it. */
     public DiscBody makeBody() {
         return new DiscBody(halfWidth, halfHeight, halfThick);

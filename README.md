@@ -4,7 +4,11 @@ Physical interactions in VR, and on a flat screen where it makes sense. NeoForge
 [Visor](https://github.com/VisorModStudio/Visor), runs without it. Written by Claude (AI), directed by the repo owners.
 Not yet reviewed line by line.
 
-## Now (0.31.1)
+## Now (0.32.0)
+- **Held the way Visor holds it:** an object of a tool, bow, food or block is held exactly as Visor holds that item (its
+  own pose, from Visor itself, mod items included), at the scale Visor draws it, so it looks and feels the same as the
+  item in your hand and sits the same when you put it down. Grabbed close to where Visor has the hand on it, or pulled
+  in from far away, it comes to that grip; touched elsewhere, it is held where you touched it. Discs keep the rim grip.
 - **Tools, bows and food look exactly as Visor holds them:** the real item in the hand is drawn by Visor (its own pose, the
   nocked arrow, the crosshair) and the object is not drawn for you. Others still see the object. Discs and blocks are drawn
   as objects.

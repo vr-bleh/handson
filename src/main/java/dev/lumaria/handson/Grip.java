@@ -29,8 +29,8 @@ import org.joml.Vector3f;
  * the hand, when it was touching. Opening: they are where the held object was in the world, and
  * velocity (blocks per tick) and spin (radians per tick) are how the hand was moving.
  */
-public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin, Optional<Vec3> at, Quaternionf turn)
-    implements CustomPacketPayload {
+public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin, Optional<Vec3> at, Quaternionf turn,
+                   float size) implements CustomPacketPayload {
     /** Used as the target when the grip opens. */
     public static final int LET_GO = -1;
     /** Used as the target when a hand squeezes an item from the inventory: it becomes a held object. */
@@ -57,6 +57,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             buffer.writeDouble(at.z);
         });
         ByteBufCodecs.QUATERNIONF.encode(buffer, grip.turn);
+        buffer.writeFloat(grip.size);
     }
 
     private static Grip read(ByteBuf buffer) {
@@ -64,7 +65,12 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             ByteBufCodecs.VECTOR3F.decode(buffer),
             buffer.readBoolean() ? Optional.of(new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()))
                 : Optional.empty(),
-            ByteBufCodecs.QUATERNIONF.decode(buffer));
+            ByteBufCodecs.QUATERNIONF.decode(buffer), buffer.readFloat());
+    }
+
+    /** Without a scale: the object is the size it would be by default. */
+    public Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin, Optional<Vec3> at, Quaternionf turn) {
+        this(offhand, target, velocity, spin, at, turn, 0f);
     }
 
     public Grip(boolean offhand, int target) {
@@ -82,7 +88,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
     static void register(RegisterPayloadHandlersEvent event) {
         // Optional, so a server without the mod can still be joined.
-        event.registrar("6").optional().playToServer(TYPE, CODEC, (grip, context) -> {
+        event.registrar("7").optional().playToServer(TYPE, CODEC, (grip, context) -> {
             if (context.player() instanceof ServerPlayer player) grip.apply(player);
         });
     }
@@ -113,6 +119,8 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
             Entity entity = player.level().getEntity(target);
             if (entity instanceof Grabbable grabbable && grabbable.canGrab(player, hand)
                 && entity.distanceToSqr(player.getEyePosition()) <= 36) {
+                // How Visor draws it in the hand is what it is, from now on.
+                if (size > 0 && entity instanceof PlacedItem item) item.setVisorSize(size);
                 grabbable.grab(player, hand, described());
             } else {
                 Profile.note("grab refused: " + entity + ", hand " + hand + ", in hand: " + player.getItemInHand(hand)
@@ -182,8 +190,13 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     private void takeOut(ServerPlayer player, InteractionHand hand) {
         ItemStack held = player.getItemInHand(hand);
         if (!HandsOn.canBeObject(held) || PhysicsEntity.inHand(player, hand) != null) return;
-        HeldGrip grip = HeldGrip.byTheRim(dev.lumaria.handson.api.ObjectShape.of(held));
-        HandsOn.place(player, held.split(1), Hands.position(player, hand), placed -> placed.hold(player, hand, grip));
+        // How Visor holds that item, as the player's game worked it out; else by the rim.
+        HeldGrip grip = described() != null ? described() : HeldGrip.byTheRim(dev.lumaria.handson.api.ObjectShape.of(held));
+        float scale = size;
+        HandsOn.place(player, held.split(1), Hands.position(player, hand), placed -> {
+            if (scale > 0) placed.setVisorSize(scale);
+            placed.hold(player, hand, grip);
+        });
     }
 
     /** Give a just-released object the angle and motion the hand had. */
@@ -200,7 +213,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
 
     /** The grip the client described, if it is within a hand's reach of the object's middle. */
     private HeldGrip described() {
-        return at.filter(offset -> offset.length() < 0.5 && turn.isFinite())
+        return at.filter(offset -> offset.length() < 0.9 && turn.isFinite())
             .map(offset -> new HeldGrip(offset.toVector3f(), new Quaternionf(turn).normalize())).orElse(null);
     }
 

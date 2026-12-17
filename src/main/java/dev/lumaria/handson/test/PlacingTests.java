@@ -1370,6 +1370,41 @@ public class PlacingTests {
     }
 
     @GameTest(template = "empty")
+    public static void anObjectTakenTheVisorWayHasItsGripAndSize(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+        Quaternionf turn = new Quaternionf().rotationXYZ(0.3f, -0.4f, 0.2f).normalize();
+        new Grip(false, Grip.TAKE_OUT, new Vector3f(), new Vector3f(), Optional.of(new Vec3(0.1, 0.2, -0.3)), turn, 0.8f)
+            .apply(player);
+        PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(held != null, "not held");
+        helper.assertTrue(held.heldGrip().offset().distance(0.1f, 0.2f, -0.3f) < 1e-4f, "not held where Visor holds it");
+        helper.assertTrue(Math.abs(held.heldGrip().turn().dot(turn)) > 0.9999f, "not turned the way Visor turns it");
+        helper.assertTrue(Math.abs(held.shape().size() - 0.8f) < 1e-4f, "wrong size: " + held.shape().size());
+        double wider = held.shape().halfWidth() / dev.lumaria.handson.api.ObjectShape.TOOL.halfWidth();
+        helper.assertTrue(Math.abs(wider - 0.8 / 0.5) < 1e-3, "its plate did not grow with it: " + wider);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aPulledObjectArrivesTheVisorWay(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem placed = spawn(helper);
+        placed.setItem(new ItemStack(Items.IRON_SWORD));
+        Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
+        placed.setPos(hand.x + 1.5, hand.y, hand.z);
+        Quaternionf turn = new Quaternionf().rotationY(0.7f);
+        new Grip(false, placed.getId(), new Vector3f(), new Vector3f(), Optional.of(new Vec3(0, 0.1, -0.2)), turn, 0.9f)
+            .apply(player);
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(placed.isHeldBy(player, InteractionHand.MAIN_HAND), "did not arrive");
+            helper.assertTrue(placed.heldGrip().offset().distance(0f, 0.1f, -0.2f) < 1e-4f, "not held the Visor way");
+            helper.assertTrue(Math.abs(placed.shape().size() - 0.9f) < 1e-4f, "wrong size");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void theOtherHandGetsTheRealItemToo(GameTestHelper helper) {
         try {
             ServerPlayer player = player(helper, false);
