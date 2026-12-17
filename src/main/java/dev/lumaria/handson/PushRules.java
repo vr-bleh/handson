@@ -9,7 +9,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class PushRules {
     /** How far, in blocks, one hand can push you in total before you next stand on something. */
-    public static final double BUDGET = 1.6;
+    public static final double BUDGET = 1.2;
     /** How far up the hands can pull you on holds before they slip, until you rest. */
     public static final double CLIMB = 2.0;
     /** Rest regained per tick, per hand holding on, while hanging still. */
@@ -62,5 +62,17 @@ public final class PushRules {
     /** Whether the budget starts again: when there is something solid to stand or hang on, or water. */
     public static boolean refills(int standingTicks, boolean inWater, boolean onLadder, boolean holdingHandle, boolean flying) {
         return standingTicks >= SETTLED || inWater || onLadder || holdingHandle || flying;
+    }
+
+    /**
+     * A push adds only what the body is not already doing in its direction. Replacing the velocity outright held
+     * a falling body still in the air whenever a hand rested on a wall.
+     */
+    public static Vec3 pushed(Vec3 current, Vec3 push) {
+        double strength = push.length();
+        if (strength < 1.0e-6) return current;
+        Vec3 way = push.scale(1 / strength);
+        double along = current.dot(way);
+        return strength > along ? current.add(way.scale(strength - along)) : current;
     }
 }

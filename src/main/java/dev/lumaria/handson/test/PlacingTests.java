@@ -1139,4 +1139,15 @@ public class PlacingTests {
         helper.assertTrue(dev.lumaria.handson.Holds.rough(level, flat, wall), "stairs are a hold");
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void aPushAddsToTheMotionInsteadOfReplacingIt(GameTestHelper helper) {
+        Vec3 falling = new Vec3(0, -0.5, 0);
+        Vec3 away = new Vec3(0.1, 0, 0);
+        Vec3 now = dev.lumaria.handson.PushRules.pushed(falling, away);
+        helper.assertTrue(Math.abs(now.y + 0.5) < 1.0e-9 && Math.abs(now.x - 0.1) < 1.0e-9, "a push held a falling body: " + now);
+        Vec3 already = new Vec3(0.3, 0, 0);
+        helper.assertTrue(dev.lumaria.handson.PushRules.pushed(already, away).equals(already), "a push slowed a body already moving that way");
+        helper.succeed();
+    }
 }

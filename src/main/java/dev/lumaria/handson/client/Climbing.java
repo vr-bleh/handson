@@ -53,7 +53,7 @@ final class Climbing {
     /** Where each hand was last tick, relative to the body, to know how fast it is moving into a surface. */
     private final Map<HandType, Vec3> lastRel = new EnumMap<>(HandType.class);
     /** How much faster than the arm itself the body is shoved along. */
-    private static final double PUSH_GAIN = 2.0;
+    private static final double PUSH_GAIN = 1.2;
     /** How far the body went up this tick, as it happened: the stamina is spent on that and nothing else. */
     private double rose;
     private double lastY = Double.NaN;
@@ -222,7 +222,7 @@ final class Climbing {
     /** Leaving a surface slower than this (blocks a tick), you stop instead of drifting off. */
     private static final double FLING = 0.06;
     /** A shove sends you off this many times as fast as the push itself moved you. */
-    private static final double SHOVE = 1.8;
+    private static final double SHOVE = 1.1;
 
     /**
      * A hand pressed on a surface sticks where it touched, like a palm with grip: push into it and the
@@ -311,7 +311,7 @@ final class Climbing {
         if (move.length() > fastest) move = move.scale(fastest / move.length());
         // Exactly this far this tick: gravity is taken off again after the move.
         move = standing(player, move);
-        player.setDeltaMovement(move);
+        player.setDeltaMovement(PushRules.pushed(player.getDeltaMovement(), move));
         player.resetFallDistance();
     }
 
