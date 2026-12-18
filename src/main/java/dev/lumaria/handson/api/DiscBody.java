@@ -87,9 +87,15 @@ public final class DiscBody {
         List<Vector3d> found = new ArrayList<>();
         for (double face : new double[] {-halfThickness, halfThickness}) {
             found.add(new Vector3d(0, 0, face));
-            ring(found, 1.0, 32, face);
-            ring(found, 0.66, 16, face);
-            ring(found, 0.33, 8, face);
+            if (boxy) {
+                // A box needs its outline and a few inside, not a dense oval: fewer points, so much cheaper to simulate.
+                ring(found, 1.0, 16, face);
+                ring(found, 0.5, 8, face);
+            } else {
+                ring(found, 1.0, 32, face);
+                ring(found, 0.66, 16, face);
+                ring(found, 0.33, 8, face);
+            }
         }
         points = found.toArray(Vector3d[]::new);
     }

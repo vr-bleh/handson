@@ -31,13 +31,31 @@ final class HandsOnControls {
     private static final int RIGHT_SLOT = 8, LEFT_SLOT = 0;
 
     static void register(VisorAddon addon) {
-        var registries = VisorAPI.addonManager().getRegistries();
         try {
-            if (HandsConfig.ownActions) registries.actionSets().registerComponent(new Actions(addon));
-            registries.settingsPresets().registerComponent(new Layout(addon));
+            VisorAPI.addonManager().getRegistries().settingsPresets().registerComponent(new Layout(addon));
         } catch (RuntimeException e) {
-            com.mojang.logging.LogUtils.getLogger().warn("Hands On: could not add its controls to Visor: {}", e.toString());
+            com.mojang.logging.LogUtils.getLogger().warn("Hands On: could not add its preset to Visor: {}", e.toString());
         }
+    }
+
+    /**
+     * Visor reads the buttons of only one action set at a time, so Hands On has no set of its own. It borrows buttons that
+     * nothing here uses: the middle click carries the right stick click (the radial hotbar) and the screenshot carries the
+     * left menu button (the inventory). Returns true if it took the press, so the game's own action is not done.
+     */
+    static boolean handle(String id, boolean press) {
+        if (HandsConfig.layoutVersion < HandsConfig.LAYOUT) return false;
+        if (id.equals("mouse_middle_main")) {
+            if (press) Radial.clicked();
+            return true;
+        }
+        if (id.equals("screenshot")) {
+            var key = Minecraft.getInstance().options.keyInventory.getKey().getValue();
+            if (press) InputHelper.pressKey(key);
+            else InputHelper.releaseKey(key);
+            return true;
+        }
+        return false;
     }
 
     /** Called every client tick while in VR: the first time, apply the layout; always, keep the hands on their slots. */
@@ -46,6 +64,8 @@ final class HandsOnControls {
             if (applyLayout()) HandsConfig.markLayoutApplied();
         }
         keepHandsOnTheirSlots(player);
+        var scroll = VisorAPI.client().getInputManager().getActionScrollMouse(org.vmstudio.visor.api.common.HandType.MAIN);
+        if (scroll != null) Radial.stick(scroll.getState());
     }
 
     private static void keepHandsOnTheirSlots(LocalPlayer player) {
@@ -87,16 +107,14 @@ final class HandsOnControls {
         bind(game, "sprint", NONE, NONE);
         bind(game, "mouse_right_main", OculusTouchProfile.BUTTON_B, OculusTouchProfile.BUTTON_Y);
         bind(game, "mouse_right_offhand", OculusTouchProfile.BUTTON_Y, OculusTouchProfile.BUTTON_B);
-        // The other VR inventory mod in the pack opens its hotbar on the same click as the radial hotbar.
-        VRActionSet other = sets.getComponent("vr_inventory");
-        if (other != null) {
-            bind(other, "vr_inventory_hotbar", NONE, NONE);
-            other.save();
-        }
-        bind(game, "mouse_middle_main", NONE, NONE);
+        // The right stick: its click (carried by the middle click) opens the radial hotbar, and its push (the scroll, which is
+        // otherwise only the game's own hotbar scroll, held off) chooses. The left menu button (carried by the screenshot)
+        // opens the inventory.
+        bind(game, "mouse_middle_main", OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT, OculusTouchProfile.BUTTON_THUMBSTICK_LEFT);
         bind(game, "mouse_middle_offhand", NONE, NONE);
-        bind(game, "mouse_scroll_main", NONE, NONE);
+        bind(game, "mouse_scroll_main", OculusTouchProfile.VEC2_THUMBSTICK_RIGHT, OculusTouchProfile.VEC2_THUMBSTICK_LEFT);
         bind(game, "mouse_scroll_offhand", NONE, NONE);
+        bind(game, "screenshot", OculusTouchProfile.BUTTON_MENU, NONE);
         // Pause is on the left stick click until it has a button of its own; the right stick is the radial hotbar.
         bind(game, "menu", OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT);
         game.save();
@@ -136,118 +154,4 @@ final class HandsOnControls {
         }
     }
 
-    // ---- the actions ------------------------------------------------------------------------------------------------
-
-    private static final class Actions extends VRActionSet {
-        Actions(VisorAddon owner) {
-            super(owner);
-        }
-
-        @Override
-        protected List<VRAction> loadActions() {
-            return List.of(new Inventory(this), new RadialClick(this), new RadialStick(this));
-        }
-
-        @Override
-        public Map<VRInteractionProfileType, Boolean> getDefaultKeyModifiersActive() {
-            return Map.of();
-        }
-
-        @Override
-        public boolean canActivate() {
-            return Minecraft.getInstance().level != null;
-        }
-
-        @Override
-        public String getId() {
-            return "handson";
-        }
-
-        @Override
-        public Component getName() {
-            return Component.literal("Hands On actions");
-        }
-
-        @Override
-        public Component getTooltip() {
-            return Component.literal("Active in a world");
-        }
-    }
-
-    /** The right stick's click: opens the radial hotbar, and chooses in it. */
-    private static final class RadialClick extends VRActionButton {
-        RadialClick(VRActionSet set) {
-            super(set, "handson_radial");
-            defaultBindings.put(TOUCH, new ActionBinding(OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT, OculusTouchProfile.BUTTON_THUMBSTICK_LEFT));
-        }
-
-        @Override
-        public Map<VRInteractionProfileType, ActionBinding> getDefaultBindings() {
-            return defaultBindings;
-        }
-
-        @Override
-        protected void onPress() {
-            Radial.clicked();
-        }
-
-        @Override
-        protected void onRelease() {}
-
-        @Override
-        public Component getName() {
-            return Component.literal("Radial hotbar");
-        }
-    }
-
-    /** The right stick's push, for choosing in the radial hotbar. */
-    private static final class RadialStick extends org.vmstudio.visor.api.client.input.action.framework.VRActionVec2 {
-        RadialStick(VRActionSet set) {
-            super(set, "handson_radial_stick");
-            defaultBindings.put(TOUCH, new ActionBinding(OculusTouchProfile.VEC2_THUMBSTICK_RIGHT, OculusTouchProfile.VEC2_THUMBSTICK_LEFT));
-        }
-
-        @Override
-        public Map<VRInteractionProfileType, ActionBinding> getDefaultBindings() {
-            return defaultBindings;
-        }
-
-        @Override
-        protected void onStateChanged(org.joml.Vector2f state) {
-            Radial.stick(state);
-        }
-
-        @Override
-        public Component getName() {
-            return Component.literal("Radial hotbar (push)");
-        }
-    }
-
-    /** The left menu button: the inventory, as the game's own key would. */
-    private static final class Inventory extends VRActionButton {
-        Inventory(VRActionSet set) {
-            super(set, "handson_inventory");
-            defaultBindings.put(TOUCH, new ActionBinding(OculusTouchProfile.BUTTON_MENU, NONE));
-        }
-
-        @Override
-        public Map<VRInteractionProfileType, ActionBinding> getDefaultBindings() {
-            return defaultBindings;
-        }
-
-        @Override
-        protected void onPress() {
-            InputHelper.pressKey(Minecraft.getInstance().options.keyInventory.getKey().getValue());
-        }
-
-        @Override
-        protected void onRelease() {
-            InputHelper.releaseKey(Minecraft.getInstance().options.keyInventory.getKey().getValue());
-        }
-
-        @Override
-        public Component getName() {
-            return Component.literal("Inventory");
-        }
-    }
 }

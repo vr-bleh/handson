@@ -252,6 +252,10 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     @VREventHandler
     public void onButton(ActionButtonVREvent event) {
         String id = event.getActionButton().getId();
+        if (HandsOnControls.handle(id, event.isPressEvent())) {
+            event.setCanceled(true);
+            return;
+        }
         HandType hand = id.equals("hotbar_main") ? HandType.MAIN : id.equals("hotbar_offhand") ? HandType.OFFHAND : null;
         LocalPlayer player = Minecraft.getInstance().player;
         if (hand == null || player == null) return;
