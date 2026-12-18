@@ -18,8 +18,10 @@ public final class HandsConfig {
     public static volatile boolean ownActions = true;
     /** Apply the Hands On controller layout once, by itself. */
     public static volatile boolean autoLayout = true;
-    /** The layout has been applied (so it is not forced again). Delete the line to apply it again. */
-    public static volatile boolean layoutApplied = false;
+    /** The version of the controller layout that has been applied (so it is not forced again). Delete the line to apply it again. */
+    public static volatile int layoutVersion = 0;
+    /** The layout this version of the mod applies. */
+    public static final int LAYOUT = 2;
 
     private HandsConfig() {}
 
@@ -40,18 +42,18 @@ public final class HandsConfig {
         properties.setProperty("profile", Boolean.toString(Profile.enabled));
         fixedHandSlots = Boolean.parseBoolean(properties.getProperty("fixedHandSlots", "true").trim());
         autoLayout = Boolean.parseBoolean(properties.getProperty("autoLayout", "true").trim());
-        layoutApplied = Boolean.parseBoolean(properties.getProperty("layoutApplied", "false").trim());
+        layoutVersion = parse(properties.getProperty("layoutVersion"), 0);
         ownActions = Boolean.parseBoolean(properties.getProperty("ownActions", "true").trim());
         properties.setProperty("ownActions", Boolean.toString(ownActions));
         properties.setProperty("fixedHandSlots", Boolean.toString(fixedHandSlots));
         properties.setProperty("autoLayout", Boolean.toString(autoLayout));
-        properties.setProperty("layoutApplied", Boolean.toString(layoutApplied));
+        properties.setProperty("layoutVersion", Integer.toString(layoutVersion));
         write(file, properties);
     }
 
     /** Remember that the controller layout has been applied. */
     public static void markLayoutApplied() {
-        layoutApplied = true;
+        layoutVersion = LAYOUT;
         Path file = FMLPaths.CONFIGDIR.get().resolve("handson.properties");
         Properties properties = new Properties();
         if (Files.exists(file)) {
@@ -61,14 +63,14 @@ public final class HandsConfig {
                 return;
             }
         }
-        properties.setProperty("layoutApplied", "true");
+        properties.setProperty("layoutVersion", Integer.toString(LAYOUT));
         write(file, properties);
     }
 
     private static void write(Path file, Properties properties) {
         try (OutputStream out = Files.newOutputStream(file)) {
             properties.store(out, "Hands On. maxStat: the highest Speed or Strength a player may set, 1 to 10. profile: log how long Hands On takes."
-                + " fixedHandSlots: hands stay on the end hotbar slots. autoLayout: apply the controller layout once. layoutApplied: it has been.");
+                + " fixedHandSlots: hands stay on the end hotbar slots. autoLayout: apply the controller layout once. layoutVersion: the layout version applied.");
         } catch (IOException e) {
             // A read-only config folder is not worth stopping the game for.
         }

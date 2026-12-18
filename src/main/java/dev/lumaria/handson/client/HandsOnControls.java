@@ -42,7 +42,7 @@ final class HandsOnControls {
 
     /** Called every client tick while in VR: the first time, apply the layout; always, keep the hands on their slots. */
     static void tick(LocalPlayer player) {
-        if (HandsConfig.autoLayout && !HandsConfig.layoutApplied) {
+        if (HandsConfig.autoLayout && HandsConfig.layoutVersion < HandsConfig.LAYOUT) {
             if (applyLayout()) HandsConfig.markLayoutApplied();
         }
         keepHandsOnTheirSlots(player);
@@ -84,7 +84,17 @@ final class HandsOnControls {
         bind(game, "rotate", NONE, NONE);
         bind(game, "jump", OculusTouchProfile.BUTTON_A, OculusTouchProfile.BUTTON_X);
         bind(game, "shift", OculusTouchProfile.BUTTON_X, OculusTouchProfile.BUTTON_A);
-        bind(game, "sprint", OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT);
+        // Visor's sprint presses and releases the key and ignores the game's toggle, so running is toggled by an action of ours
+        // (on the same click) when we have it, else the click is Visor's sprint, held.
+        VRActionSet ours = sets.getComponent("handson");
+        if (HandsConfig.ownActions && ours != null && ours.getAction("handson_sprint") != null) {
+            bind(game, "sprint", NONE, NONE);
+            ours.getAction("handson_sprint").setBinding(TOUCH,
+                new ActionBinding(OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT));
+            ours.save();
+        } else {
+            bind(game, "sprint", OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT);
+        }
         bind(game, "mouse_right_main", OculusTouchProfile.BUTTON_B, OculusTouchProfile.BUTTON_Y);
         bind(game, "mouse_right_offhand", OculusTouchProfile.BUTTON_Y, OculusTouchProfile.BUTTON_B);
         bind(game, "mouse_middle_main", NONE, NONE);
@@ -93,10 +103,11 @@ final class HandsOnControls {
         bind(game, "mouse_scroll_offhand", NONE, NONE);
         bind(game, "menu", OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT, OculusTouchProfile.BUTTON_THUMBSTICK_LEFT);
         game.save();
-        // Running is switched, not held.
+        // Our toggle holds the key itself; the game's own toggle would flip it again.
         var options = Minecraft.getInstance().options;
-        options.toggleSprint().set(true);
+        options.toggleSprint().set(false);
         options.save();
+
         com.mojang.logging.LogUtils.getLogger().info("Hands On: controller layout applied");
         return true;
     }
@@ -138,7 +149,7 @@ final class HandsOnControls {
 
         @Override
         protected List<VRAction> loadActions() {
-            return List.of(new Inventory(this));
+            return List.of(new Inventory(this), new SprintToggle(this));
         }
 
         @Override
@@ -164,6 +175,38 @@ final class HandsOnControls {
         @Override
         public Component getTooltip() {
             return Component.literal("Active in a world");
+        }
+    }
+
+    /** Click once to run, click again to stop (the game's sprint key is held down for as long as it is on). */
+    private static final class SprintToggle extends VRActionButton {
+        private static boolean on;
+
+        SprintToggle(VRActionSet set) {
+            super(set, "handson_sprint");
+            defaultBindings.put(TOUCH, new ActionBinding(OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, NONE));
+        }
+
+        @Override
+        public Map<VRInteractionProfileType, ActionBinding> getDefaultBindings() {
+            return defaultBindings;
+        }
+
+        @Override
+        protected void onPress() {
+            on = !on;
+            var key = Minecraft.getInstance().options.keySprint;
+            key.setDown(on);
+            Component message = Component.literal(on ? "Running on" : "Running off");
+            if (Minecraft.getInstance().player != null) Minecraft.getInstance().player.displayClientMessage(message, true);
+        }
+
+        @Override
+        protected void onRelease() {}
+
+        @Override
+        public Component getName() {
+            return Component.literal("Sprint (toggle)");
         }
     }
 

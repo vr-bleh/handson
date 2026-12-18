@@ -1616,6 +1616,19 @@ public class PlacingTests {
         helper.runAfterDelay(total * 45L + 20, helper::succeed);
     }
 
+    @GameTest(template = "empty")
+    public static void aCrouchingPlayerHasTheUsualStepHeightSoItStopsAtEdges(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        var attribute = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT);
+        attribute.setBaseValue(1.1);
+        player.setShiftKeyDown(false);
+        helper.assertTrue(player.maxUpStep() > 1.0f, "a raised step height is lost when walking: " + player.maxUpStep());
+        player.setShiftKeyDown(true);
+        helper.assertTrue(player.maxUpStep() <= 0.6f + 1e-6f, "a crouching player can still step " + player.maxUpStep());
+        attribute.setBaseValue(0.6);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aBookRestingInARecessCountsTowardsTheShelfSignal(GameTestHelper helper) {
         BlockPos at = shelfNear(helper);
