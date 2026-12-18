@@ -194,14 +194,42 @@ final class Radial {
             ItemStack stack = player.getInventory().getItem(slot);
             if (stack.isEmpty()) continue;
             boolean hovered = slot == hoverMain || slot == hoverOff;
-            Vec3 at = place(index).add(NORMAL.x * 0.012, NORMAL.y * 0.012, NORMAL.z * 0.012).subtract(camera);
             float size = 16 * PIXEL * (hovered ? 1.25f : 1f);
+            // A stack is a little pile: copies behind the front one, each a step up and to the side and back (more for more).
+            int count = stack.getCount();
+            int layers = count < 2 ? 1 : count < 16 ? 2 : count < 48 ? 3 : 4;
+            for (int layer = layers - 1; layer >= 0; layer--) {
+                float side = layer * 2.2f * PIXEL, up = layer * 2.2f * PIXEL, back = layer * 0.006f;
+                Vec3 at = place(index).add(
+                    ACROSS.x * side + UP.x * up + NORMAL.x * (0.012 - back),
+                    ACROSS.y * side + UP.y * up + NORMAL.y * (0.012 - back),
+                    ACROSS.z * side + UP.z * up + NORMAL.z * (0.012 - back)).subtract(camera);
+                pose.pushPose();
+                pose.translate(at.x, at.y, at.z);
+                pose.mulPose(face);
+                pose.scale(size, size, size);
+                game.getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, pose, buffers,
+                    game.level, 0);
+                pose.popPose();
+            }
+        }
+        buffers.endBatch();
+        // How many, at the bottom right of the slot, as in the inventory.
+        for (int index = 0; index < 9; index++) {
+            int slot = SLOT_OF[index];
+            if (slot < 0) continue;
+            int count = player.getInventory().getItem(slot).getCount();
+            if (count < 2) continue;
+            String number = Integer.toString(count);
+            Vec3 at = place(index).add(ACROSS.x * 11 * PIXEL - UP.x * 7 * PIXEL + NORMAL.x * 0.03, ACROSS.y * 11 * PIXEL - UP.y * 7 * PIXEL + NORMAL.y * 0.03,
+                ACROSS.z * 11 * PIXEL - UP.z * 7 * PIXEL + NORMAL.z * 0.03).subtract(camera);
             pose.pushPose();
             pose.translate(at.x, at.y, at.z);
             pose.mulPose(face);
-            pose.scale(size, size, size);
-            game.getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, pose, buffers,
-                game.level, 0);
+            float text = PIXEL * 1.2f;
+            pose.scale(text, -text, text);
+            game.font.drawInBatch(number, -game.font.width(number), -4, 0xFFFFFFFF, true, pose.last().pose(), buffers,
+                net.minecraft.client.gui.Font.DisplayMode.NORMAL, 0, light);
             pose.popPose();
         }
         buffers.endBatch();
