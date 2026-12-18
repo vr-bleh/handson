@@ -91,6 +91,8 @@ public final class PhysicsWorld {
             }
         }
         if (bodies.isEmpty()) return;
+        Profile.count("awake.objects", moves.size());
+        Profile.count("bodies.total", bodies.size());
         PhysicsEntity any = bodies.keySet().iterator().next();
         DiscBody.simulate(new ArrayList<>(bodies.values()), PhysicsEntity.solidsOf(level));
 

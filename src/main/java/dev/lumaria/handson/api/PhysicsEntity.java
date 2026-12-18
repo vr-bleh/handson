@@ -332,6 +332,7 @@ public abstract class PhysicsEntity extends Entity {
         entityData.set(HOLDER, player.getId());
         setDeltaMovement(Vec3.ZERO);
         wake();
+        wakeAbove();
         startMirror(player, hand);
         followHand(player);
     }
@@ -454,7 +455,7 @@ public abstract class PhysicsEntity extends Entity {
         shown.set(moved.orientation.get(new Quaternionf()));
         shownBefore.set(shown);
         boolean onHand = moved.limbs.stream().anyMatch(moved::reachedBy);
-        boolean still = !onHand && !leaningOn(all, moved) && moved.touching()
+        boolean still = !onHand && moved.touching()
             && moved.velocity.length() < 0.008 && moved.spin.length() < 0.04;
         stillTicks = still ? stillTicks + 1 : 0;
         boolean resting = stillTicks >= SETTLE_TICKS;
@@ -681,9 +682,27 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     public void wake() {
+        boolean was = asleep;
         asleep = false;
         stillTicks = 0;
-        if (!level().isClientSide) entityData.set(RESTING, false);
+        if (!level().isClientSide) {
+            entityData.set(RESTING, false);
+            // Whatever rested on it has lost its support.
+            if (was) wakeAbove();
+        }
+    }
+
+    /**
+     * Server: wake the sleeping objects lying on this one (over it, touching or just clear). Resting on another object does not keep a thing awake
+     * (a pile would never fall asleep and keep the physics running for good), so when what holds them up is moved, taken
+     * or gone, they are woken here instead.
+     */
+    protected void wakeAbove() {
+        for (PhysicsEntity other : level().getEntitiesOfClass(PhysicsEntity.class, getBoundingBox().inflate(0.1, 0, 0.1).expandTowards(0, 0.3, 0),
+                found -> found != this && found.asleep && !found.isRemoved() && found.getY() > getY() + 0.012
+                    && Math.hypot(found.getX() - getX(), found.getZ() - getZ()) < 0.25)) {
+            other.wake();
+        }
     }
 
     /** Lie flat, facing the current yaw. */
@@ -826,7 +845,7 @@ public abstract class PhysicsEntity extends Entity {
         setOnGround(moved.touching());
         entityData.set(AIRBORNE, !moved.touching());
 
-        boolean still = !pulled && !touched && !leaningOn(all, moved) && moved.touching()
+        boolean still = !pulled && !touched && moved.touching()
             && moved.velocity.length() < 0.008 && moved.spin.length() < 0.04;
         stillTicks = still ? stillTicks + 1 : 0;
         if (stillTicks >= SETTLE_TICKS) fallAsleep();

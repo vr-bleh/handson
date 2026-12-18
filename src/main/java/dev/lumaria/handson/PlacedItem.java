@@ -246,6 +246,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     @Override
     public void remove(RemovalReason reason) {
         super.remove(reason);
+        if (!level().isClientSide) wakeAbove();
         if (!level().isClientSide && shelvedIn != null) {
             BlockPos was = shelvedIn;
             shelvedIn = null;

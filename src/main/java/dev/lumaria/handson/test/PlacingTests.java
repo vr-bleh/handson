@@ -480,6 +480,30 @@ public class PlacingTests {
     }
 
 
+    /** What the lag was: objects that never fall asleep keep the physics running every tick for good. */
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void aPileOfObjectsAllFallAsleep(GameTestHelper helper) {
+        floor(helper);
+        net.minecraft.world.item.Item[] things = {Items.MUSIC_DISC_CAT, Items.STICK, Items.IRON_SWORD, Items.STONE, Items.BOOK,
+            Items.MUSIC_DISC_CAT, Items.IRON_PICKAXE, Items.STONE, Items.MUSIC_DISC_13, Items.STICK};
+        PlacedItem[] pile = new PlacedItem[things.length];
+        for (int i = 0; i < things.length; i++) {
+            final int n = i;
+            helper.runAtTickTime(i * 4, () -> {
+                pile[n] = helper.spawn(HandsOn.PLACED_ITEM.get(), new Vec3(2.5 + (n % 3) * 0.1, 3 + n * 0.15, 2.5 + (n % 2) * 0.1));
+                pile[n].setItem(new ItemStack(things[n]));
+            });
+        }
+        helper.runAtTickTime(400, () -> {
+            StringBuilder awake = new StringBuilder();
+            for (int i = 0; i < pile.length; i++) {
+                if (!pile[i].isAsleep()) awake.append(things[i]).append(' ');
+            }
+            helper.assertTrue(awake.length() == 0, "still awake after 400 ticks: " + awake);
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void aMovingDiscKnocksAnother(GameTestHelper helper) {
         PlacedItem still = setDown(helper, 2.5, 0.03, lying());
