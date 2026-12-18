@@ -230,6 +230,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         VisorAPI.addonManager().getRegistries().itemPoses().registerComponent(new HeldDiscPose(this));
         NeoForge.EVENT_BUS.addListener(this::outline);
         HandsOnControls.register(this);
+        NeoForge.EVENT_BUS.addListener(Radial::render);
         com.mojang.logging.LogUtils.getLogger().info("Hands On: grip grabbing registered with Visor");
     }
 
@@ -257,8 +258,13 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         InteractionHand mcHand = hand == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         boolean offhand = hand == HandType.OFFHAND;
 
-        if (event.isPressEvent()) gripDown.add(hand);
-        else gripDown.remove(hand);
+        if (event.isPressEvent()) {
+            gripDown.add(hand);
+            Radial.GRIPS.add(hand);
+        } else {
+            gripDown.remove(hand);
+            Radial.GRIPS.remove(hand);
+        }
         Profile.note("grip " + (event.isPressEvent() ? "down " : "up ") + hand + ", in hand: "
             + player.getItemInHand(mcHand).getItem() + ", holding: " + PhysicsEntity.inHand(player, mcHand));
 

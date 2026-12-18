@@ -21,7 +21,7 @@ public final class HandsConfig {
     /** The version of the controller layout that has been applied (so it is not forced again). Delete the line to apply it again. */
     public static volatile int layoutVersion = 0;
     /** The layout this version of the mod applies. */
-    public static final int LAYOUT = 2;
+    public static final int LAYOUT = 3;
 
     private HandsConfig() {}
 

@@ -71,10 +71,9 @@ final class HandsOnControls {
     }
 
     /**
-     * Quest controllers, right-handed (left-handed gets the mirror): move on the left stick and its click sprints (the
-     * game's toggle is switched on), X crouches, A jumps, B and Y place and use with either hand, the grips interact with
-     * everything physical, the triggers stay as they were. The right stick is left free (and so is turning), the left menu
-     * button opens the inventory. Pause stays on the right stick click until it has a button of its own.
+     * Quest controllers, right-handed (left-handed gets the mirror): move on the left stick (how hard it is pushed is the speed), X crouches, A jumps, B and Y place and use with either hand, the grips interact with
+     * everything physical, the triggers stay as they were. The right stick is the radial hotbar (turning is gone), the left
+     * menu button opens the inventory. Pause is on the left stick click until it has a button of its own.
      */
     static boolean applyLayout() {
         var sets = VisorAPI.addonManager().getRegistries().actionSets();
@@ -84,26 +83,23 @@ final class HandsOnControls {
         bind(game, "rotate", NONE, NONE);
         bind(game, "jump", OculusTouchProfile.BUTTON_A, OculusTouchProfile.BUTTON_X);
         bind(game, "shift", OculusTouchProfile.BUTTON_X, OculusTouchProfile.BUTTON_A);
-        // Visor's sprint presses and releases the key and ignores the game's toggle, so running is toggled by an action of ours
-        // (on the same click) when we have it, else the click is Visor's sprint, held.
-        VRActionSet ours = sets.getComponent("handson");
-        if (HandsConfig.ownActions && ours != null && ours.getAction("handson_sprint") != null) {
-            bind(game, "sprint", NONE, NONE);
-            ours.getAction("handson_sprint").setBinding(TOUCH,
-                new ActionBinding(OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT));
-            ours.save();
-        } else {
-            bind(game, "sprint", OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT);
-        }
+        // How hard the left stick is pushed decides how fast you go, so there is no sprint button.
+        bind(game, "sprint", NONE, NONE);
         bind(game, "mouse_right_main", OculusTouchProfile.BUTTON_B, OculusTouchProfile.BUTTON_Y);
         bind(game, "mouse_right_offhand", OculusTouchProfile.BUTTON_Y, OculusTouchProfile.BUTTON_B);
+        // The other VR inventory mod in the pack opens its hotbar on the same click as the radial hotbar.
+        VRActionSet other = sets.getComponent("vr_inventory");
+        if (other != null) {
+            bind(other, "vr_inventory_hotbar", NONE, NONE);
+            other.save();
+        }
         bind(game, "mouse_middle_main", NONE, NONE);
         bind(game, "mouse_middle_offhand", NONE, NONE);
         bind(game, "mouse_scroll_main", NONE, NONE);
         bind(game, "mouse_scroll_offhand", NONE, NONE);
-        bind(game, "menu", OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT, OculusTouchProfile.BUTTON_THUMBSTICK_LEFT);
+        // Pause is on the left stick click until it has a button of its own; the right stick is the radial hotbar.
+        bind(game, "menu", OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT);
         game.save();
-        // Our toggle holds the key itself; the game's own toggle would flip it again.
         var options = Minecraft.getInstance().options;
         options.toggleSprint().set(false);
         options.save();
@@ -149,7 +145,7 @@ final class HandsOnControls {
 
         @Override
         protected List<VRAction> loadActions() {
-            return List.of(new Inventory(this), new SprintToggle(this));
+            return List.of(new Inventory(this), new RadialClick(this), new RadialStick(this));
         }
 
         @Override
@@ -178,13 +174,11 @@ final class HandsOnControls {
         }
     }
 
-    /** Click once to run, click again to stop (the game's sprint key is held down for as long as it is on). */
-    private static final class SprintToggle extends VRActionButton {
-        private static boolean on;
-
-        SprintToggle(VRActionSet set) {
-            super(set, "handson_sprint");
-            defaultBindings.put(TOUCH, new ActionBinding(OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, NONE));
+    /** The right stick's click: opens the radial hotbar, and chooses in it. */
+    private static final class RadialClick extends VRActionButton {
+        RadialClick(VRActionSet set) {
+            super(set, "handson_radial");
+            defaultBindings.put(TOUCH, new ActionBinding(OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT, OculusTouchProfile.BUTTON_THUMBSTICK_LEFT));
         }
 
         @Override
@@ -194,11 +188,7 @@ final class HandsOnControls {
 
         @Override
         protected void onPress() {
-            on = !on;
-            var key = Minecraft.getInstance().options.keySprint;
-            key.setDown(on);
-            Component message = Component.literal(on ? "Running on" : "Running off");
-            if (Minecraft.getInstance().player != null) Minecraft.getInstance().player.displayClientMessage(message, true);
+            Radial.clicked();
         }
 
         @Override
@@ -206,7 +196,30 @@ final class HandsOnControls {
 
         @Override
         public Component getName() {
-            return Component.literal("Sprint (toggle)");
+            return Component.literal("Radial hotbar");
+        }
+    }
+
+    /** The right stick's push, for choosing in the radial hotbar. */
+    private static final class RadialStick extends org.vmstudio.visor.api.client.input.action.framework.VRActionVec2 {
+        RadialStick(VRActionSet set) {
+            super(set, "handson_radial_stick");
+            defaultBindings.put(TOUCH, new ActionBinding(OculusTouchProfile.VEC2_THUMBSTICK_RIGHT, OculusTouchProfile.VEC2_THUMBSTICK_LEFT));
+        }
+
+        @Override
+        public Map<VRInteractionProfileType, ActionBinding> getDefaultBindings() {
+            return defaultBindings;
+        }
+
+        @Override
+        protected void onStateChanged(org.joml.Vector2f state) {
+            Radial.stick(state);
+        }
+
+        @Override
+        public Component getName() {
+            return Component.literal("Radial hotbar (push)");
         }
     }
 
