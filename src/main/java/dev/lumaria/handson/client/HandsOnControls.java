@@ -46,7 +46,11 @@ final class HandsOnControls {
     static boolean handle(String id, boolean press) {
         if (HandsConfig.layoutVersion < HandsConfig.LAYOUT) return false;
         if (id.equals("mouse_middle_main")) {
-            if (press) Radial.clicked();
+            if (press) Radial.clicked(org.vmstudio.visor.api.common.HandType.MAIN);
+            return true;
+        }
+        if (id.equals("mouse_middle_offhand")) {
+            if (press) Radial.clicked(org.vmstudio.visor.api.common.HandType.OFFHAND);
             return true;
         }
         if (id.equals("screenshot")) {
@@ -102,16 +106,17 @@ final class HandsOnControls {
         // Left and right on the right stick turn; its click, up and down are free (the click is the radial hotbar).
         bind(game, "rotate", OculusTouchProfile.VEC2_THUMBSTICK_RIGHT, OculusTouchProfile.VEC2_THUMBSTICK_LEFT);
         bind(game, "jump", OculusTouchProfile.BUTTON_A, OculusTouchProfile.BUTTON_X);
-        // Crouch is a push down on the left stick; X is free.
-        bind(game, "shift", OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT);
+        // Crouch is X (the left stick's click opens the left radial).
+        bind(game, "shift", OculusTouchProfile.BUTTON_X, OculusTouchProfile.BUTTON_A);
         // How hard the left stick is pushed decides how fast you go, so there is no sprint button.
         bind(game, "sprint", NONE, NONE);
         bind(game, "mouse_right_main", OculusTouchProfile.BUTTON_B, OculusTouchProfile.BUTTON_Y);
         bind(game, "mouse_right_offhand", OculusTouchProfile.BUTTON_Y, OculusTouchProfile.BUTTON_B);
-        // The right stick's click (carried by the middle click) opens the radial hotbar; the left menu button (carried by the
+        // The right stick's click (carried by the middle click) opens the radial hotbar in front of the right hand, the left
+        // stick's (carried by the off hand's middle click) one in front of the left; the left menu button (carried by the
         // screenshot) opens the inventory. The stick's push is not used (the scroll is held off).
         bind(game, "mouse_middle_main", OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT, OculusTouchProfile.BUTTON_THUMBSTICK_LEFT);
-        bind(game, "mouse_middle_offhand", NONE, NONE);
+        bind(game, "mouse_middle_offhand", OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT);
         bind(game, "mouse_scroll_main", NONE, NONE);
         bind(game, "mouse_scroll_offhand", NONE, NONE);
         bind(game, "screenshot", OculusTouchProfile.BUTTON_MENU, NONE);
@@ -150,7 +155,7 @@ final class HandsOnControls {
         @Override
         public Component getDescription() {
             return Component.literal("Move on the left stick, crouch X, jump A, place and use on B and Y, grips for everything"
-                + " physical, left menu button for the inventory, right stick free.");
+                + " physical, left menu button for the inventory, stick clicks open a radial hotbar at that hand.");
         }
     }
 

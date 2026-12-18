@@ -58,17 +58,50 @@ final class Radial {
     /** How near a hand has to be to a slot to be in it. */
     private static final double REACH = 0.065;
 
-    private static boolean open;
-    private static Vec3 centre = Vec3.ZERO;
-    private static final Vector3f ACROSS = new Vector3f(), UP = new Vector3f(), NORMAL = new Vector3f();
-    private static int hoverMain = -1, hoverOff = -1;
+    private static final Grid RIGHT = new Grid(HandType.MAIN), LEFT = new Grid(HandType.OFFHAND);
 
     static boolean isOpen() {
-        return open;
+        return RIGHT.open || LEFT.open;
     }
 
-    /** The right stick was clicked: open the grid in front of the right hand, or close it. */
-    static void clicked() {
+    /** A stick was clicked: that hand's grid opens in front of it (or closes). The two never open together. */
+    static void clicked(HandType hand) {
+        Grid grid = hand == HandType.MAIN ? RIGHT : LEFT;
+        Grid other = grid == RIGHT ? LEFT : RIGHT;
+        if (!grid.open) other.open = false;
+        grid.clicked();
+    }
+
+    /** The inventory slot whose place this point is in, on whichever grid is open, or -1. */
+    static int slotNear(Vec3 hand) {
+        int slot = RIGHT.slotNear(hand);
+        return slot >= 0 ? slot : LEFT.slotNear(hand);
+    }
+
+    static void tick(LocalPlayer player) {
+        RIGHT.tick(player);
+        LEFT.tick(player);
+    }
+
+    static void render(RenderLevelStageEvent event) {
+        RIGHT.render(event);
+        LEFT.render(event);
+    }
+
+    /** One grid of slots, opened at one hand. */
+    static final class Grid {
+    private final HandType owner;
+    boolean open;
+    private Vec3 centre = Vec3.ZERO;
+    private final Vector3f ACROSS = new Vector3f(), UP = new Vector3f(), NORMAL = new Vector3f();
+    private int hoverMain = -1, hoverOff = -1;
+
+    Grid(HandType owner) {
+        this.owner = owner;
+    }
+
+    /** The stick was clicked: open the grid in front of this hand, or close it. */
+    void clicked() {
         if (open) {
             open = false;
             return;
@@ -78,8 +111,8 @@ final class Radial {
         var poses = local.getPoseData(PlayerPoseType.RENDER);
         if (poses == null) return;
         Vec3 head = poses.getHmd().getPositionVec3();
-        Vec3 hand = poses.getHand(HandType.MAIN).getPositionVec3().add(HandCollision.offset(HandType.MAIN));
-        Vec3 pointing = poses.getHand(HandType.MAIN).getDirectionVec3();
+        Vec3 hand = poses.getHand(owner).getPositionVec3().add(HandCollision.offset(owner));
+        Vec3 pointing = poses.getHand(owner).getDirectionVec3();
         if (pointing.lengthSqr() < 1.0e-4) pointing = hand.subtract(head);
         pointing = pointing.normalize();
         // Just beyond the right hand, along the way the hand points, and square to that angle (so tilting the hand tilts it),
@@ -98,18 +131,18 @@ final class Radial {
         ACROSS.normalize();
         UP.set(NORMAL).cross(ACROSS).normalize();
         open = true;
-        buzz(HandType.MAIN, 1200);
-        buzz(HandType.OFFHAND, 1200);
+        Radial.buzz(HandType.MAIN, 1200);
+        Radial.buzz(HandType.OFFHAND, 1200);
     }
 
     /** A place of the grid, in the world. */
-    private static Vec3 place(int index) {
+    private Vec3 place(int index) {
         float x = (CELL[index][0] - PICTURE_SIZE / 2f) * PIXEL, y = -(CELL[index][1] - PICTURE_SIZE / 2f) * PIXEL;
         return centre.add(ACROSS.x * x + UP.x * y, ACROSS.y * x + UP.y * y, ACROSS.z * x + UP.z * y);
     }
 
     /** The inventory slot whose place on the grid this point is in, or -1. */
-    static int slotNear(Vec3 hand) {
+    int slotNear(Vec3 hand) {
         if (!open) return -1;
         for (int index = 0; index < 9; index++) {
             if (SLOT_OF[index] >= 0 && place(index).distanceTo(hand) <= REACH) return SLOT_OF[index];
@@ -117,14 +150,9 @@ final class Radial {
         return -1;
     }
 
-    /** Which place of the grid shows this inventory slot, or 0. */
-    private static int placeOf(int slot) {
-        for (int index = 0; index < 9; index++) if (SLOT_OF[index] == slot && slot >= 0) return index;
-        return 0;
-    }
 
     /** Called every client tick while open: close it if you have walked off, and buzz as a hand goes into a slot. */
-    static void tick(LocalPlayer player) {
+    void tick(LocalPlayer player) {
         if (!open) return;
         if (player.position().distanceToSqr(centre.x, player.getY(), centre.z) > 4 * 4) {
             open = false;
@@ -134,35 +162,15 @@ final class Radial {
         if (local == null || local.getPoseData() == null) return;
         int main = slotNear(local.getPoseData().getHand(HandType.MAIN).getPositionVec3().add(HandCollision.offset(HandType.MAIN)));
         int off = slotNear(local.getPoseData().getHand(HandType.OFFHAND).getPositionVec3().add(HandCollision.offset(HandType.OFFHAND)));
-        if (main != hoverMain && main >= 0) buzz(HandType.MAIN, 500);
-        if (off != hoverOff && off >= 0) buzz(HandType.OFFHAND, 500);
+        if (main != hoverMain && main >= 0) Radial.buzz(HandType.MAIN, 500);
+        if (off != hoverOff && off >= 0) Radial.buzz(HandType.OFFHAND, 500);
         hoverMain = main;
         hoverOff = off;
     }
 
-    /** A free hand gripped in a slot that holds an item: take it out as a held object. True if it did. */
-    static boolean takeOut(LocalPlayer player, HandType type, int slot) {
-        var game = Minecraft.getInstance();
-        int hand = type == HandType.MAIN ? RIGHT_HAND : LEFT_HAND;
-        var inventory = player.getInventory();
-        if (game.gameMode == null || slot < 0 || inventory.getItem(slot).isEmpty() || !inventory.getItem(hand).isEmpty()) return false;
-        // The item goes to the hand's own slot, and from there is taken out as an object, as it is from a hand.
-        game.gameMode.handleInventoryMouseClick(player.inventoryMenu.containerId, slot < 9 ? 36 + slot : slot, hand, ClickType.SWAP, player);
-        buzz(type, 2500);
-        return true;
-    }
-
-    /** Opening a hand over a slot: the object it holds goes back to that slot. */
-    static Grip putBack(boolean offhand, int slot) {
-        return new Grip(offhand, Grip.INTO_SLOT - slot);
-    }
-
-    private static void buzz(HandType hand, int micros) {
-        VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(hand, micros);
-    }
 
     /** Draw the grid, where it opened, turned to face the head. */
-    static void render(RenderLevelStageEvent event) {
+    void render(RenderLevelStageEvent event) {
         if (!open || event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
         var game = Minecraft.getInstance();
         var player = game.player;
@@ -176,7 +184,7 @@ final class Radial {
         int lit = placeOf(hoverMain >= 0 ? hoverMain : hoverOff);
         // A type with no shading from the way it faces, so it is never dark however it is turned.
         RenderType type = RenderType.text(PICTURE[lit]);
-        quad(buffers.getBuffer(type), pose, centre.subtract(camera), PICTURE_SIZE / 2f * PIXEL, 255, 255, 255, 255, light);
+        Radial.quad(buffers.getBuffer(type), pose, centre.subtract(camera), ACROSS, UP, NORMAL, PICTURE_SIZE / 2f * PIXEL, 255, 255, 255, 255, light);
         buffers.endBatch(type);
         // Items are lit as they are in a menu, from the viewer's side, not from the sky, so a face turned down is not dark.
         com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
@@ -222,8 +230,37 @@ final class Radial {
         }
     }
 
+    }
+
+    /** Which place of the grid shows this inventory slot, or 0. */
+    private static int placeOf(int slot) {
+        for (int index = 0; index < 9; index++) if (SLOT_OF[index] == slot && slot >= 0) return index;
+        return 0;
+    }
+
+    /** A free hand gripped in a slot that holds an item: take it out as a held object. True if it did. */
+    static boolean takeOut(LocalPlayer player, HandType type, int slot) {
+        var game = Minecraft.getInstance();
+        int hand = type == HandType.MAIN ? RIGHT_HAND : LEFT_HAND;
+        var inventory = player.getInventory();
+        if (game.gameMode == null || slot < 0 || inventory.getItem(slot).isEmpty() || !inventory.getItem(hand).isEmpty()) return false;
+        // The item goes to the hand's own slot, and from there is taken out as an object, as it is from a hand.
+        game.gameMode.handleInventoryMouseClick(player.inventoryMenu.containerId, slot < 9 ? 36 + slot : slot, hand, ClickType.SWAP, player);
+        buzz(type, 2500);
+        return true;
+    }
+
+    /** Opening a hand over a slot: the object it holds goes back to that slot. */
+    static Grip putBack(boolean offhand, int slot) {
+        return new Grip(offhand, Grip.INTO_SLOT - slot);
+    }
+
+    static void buzz(HandType hand, int micros) {
+        VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(hand, micros);
+    }
+
     /** A square of the grid's picture, facing the head, centred at {@code at} (already relative to the camera). */
-    private static void quad(VertexConsumer buffer, PoseStack pose, Vec3 at, float half, int r, int g, int b, int a, int light) {
+    private static void quad(VertexConsumer buffer, PoseStack pose, Vec3 at, Vector3f ACROSS, Vector3f UP, Vector3f NORMAL, float half, int r, int g, int b, int a, int light) {
         var last = pose.last();
         float[][] corner = {{-1, -1, 0, 1}, {1, -1, 1, 1}, {1, 1, 1, 0}, {-1, 1, 0, 0}};
         for (float[] c : corner) {

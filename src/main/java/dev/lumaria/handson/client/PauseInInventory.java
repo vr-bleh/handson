@@ -14,13 +14,22 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 final class PauseInInventory {
     private PauseInInventory() {}
 
+    /** Visor's own game menu (it has the VR settings in it); the game's own if that is not there. */
+    private static net.minecraft.client.gui.screens.Screen pause() {
+        try {
+            return new org.vmstudio.visor.core.client.gui.screens.VRPauseMenuScreen();
+        } catch (Throwable e) {
+            return new PauseScreen(true);
+        }
+    }
+
     static void add(ScreenEvent.Init.Post event) {
         var screen = event.getScreen();
         if (!(screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen)) return;
         // Beside the panel on its left: the mirror of where it first sat (6 to its right, 4 down from its top).
         var panel = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) screen;
         Button button = new Button(panel.getGuiLeft() - 26, panel.getGuiTop() + 4, 20, 20, Component.empty(),
-            pressed -> Minecraft.getInstance().setScreen(new PauseScreen(true)), supplier -> Component.literal("Game menu")) {
+            pressed -> Minecraft.getInstance().setScreen(pause()), supplier -> Component.literal("Game menu")) {
             @Override
             protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
                 super.renderWidget(graphics, mouseX, mouseY, partialTick);
