@@ -262,13 +262,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         InteractionHand mcHand = hand == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         boolean offhand = hand == HandType.OFFHAND;
 
-        if (event.isPressEvent()) {
-            gripDown.add(hand);
-            Radial.GRIPS.add(hand);
-        } else {
-            gripDown.remove(hand);
-            Radial.GRIPS.remove(hand);
-        }
+        if (event.isPressEvent()) gripDown.add(hand);
+        else gripDown.remove(hand);
         Profile.note("grip " + (event.isPressEvent() ? "down " : "up ") + hand + ", in hand: "
             + player.getItemInHand(mcHand).getItem() + ", holding: " + PhysicsEntity.inHand(player, mcHand));
 
@@ -280,6 +275,14 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                 send(takeOut(player, hand, offhand));
             } else if (player.getItemInHand(mcHand).isEmpty()) {
                 if (PhysicsEntity.inHand(player, mcHand) == null) {
+                    // A grip in a slot of the radial hotbar takes what is in it.
+                    int slot = Radial.slotNear(handPoint(hand));
+                    if (slot >= 0 && Radial.takeOut(player, hand, slot)) {
+                        send(takeOut(player, hand, offhand));
+                        claimed.add(hand);
+                        event.setCanceled(true);
+                        return;
+                    }
                     Entity item = target(player, hand);
                     if (item != null) {
                         send(closing(offhand, hand, item));
@@ -367,6 +370,13 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             way.turn(), way.scale(), true);
     }
 
+    /** Where a hand is, controller and all, or the origin if there is no VR. */
+    private static Vec3 handPoint(HandType type) {
+        var local = VisorAPI.client().getVRLocalPlayer();
+        if (local == null || local.getPoseData() == null) return Vec3.ZERO;
+        return local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
+    }
+
     private static void send(Grip grip) {
         PacketDistributor.sendToServer(grip);
     }
@@ -412,6 +422,14 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         }
         VRPose pose = local.getPoseData(PlayerPoseType.RENDER).getHand(type);
         Vec3 where = pose.getPositionVec3().add(HandCollision.offset(type));
+        // Opened over a slot of the radial hotbar: the object goes back into it.
+        if (held != null && Radial.isOpen()) {
+            int slot = Radial.slotNear(where);
+            if (slot >= 0) {
+                send(Radial.putBack(offhand, slot));
+                return;
+            }
+        }
         if (held != null && overShoulder(local.getPoseData().getHmd(), pose.getPositionVec3())) {
             send(new Grip(offhand, Grip.PUT_AWAY));
             return;

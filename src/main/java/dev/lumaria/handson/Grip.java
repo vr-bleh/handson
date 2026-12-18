@@ -43,6 +43,8 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
     public static final int PUT_IN_HAND = -6;
     /** A free hand over a lectern's book or a decorated pot takes one out. */
     public static final int FROM_TOP = -8;
+    /** Open over a slot of the radial hotbar: the object goes into that slot. The slot is this minus the target. */
+    public static final int INTO_SLOT = -100;
 
     public static final Type<Grip> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "grip"));
     public static final StreamCodec<ByteBuf, Grip> CODEC = StreamCodec.of(Grip::write, Grip::read);
@@ -118,6 +120,12 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         if (target == PUT_IN_HAND) {
             PhysicsEntity thing = PhysicsEntity.inHand(player, hand);
             if (thing != null) thing.intoHand(player, hand);
+            return;
+        }
+        if (target <= INTO_SLOT) {
+            PhysicsEntity thing = PhysicsEntity.inHand(player, hand);
+            if (thing instanceof PlacedItem object) object.stowInto(player, INTO_SLOT - target);
+            else if (thing != null) thing.stow(player);
             return;
         }
         if (target == FROM_TOP) {

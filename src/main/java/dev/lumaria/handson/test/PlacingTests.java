@@ -1629,6 +1629,27 @@ public class PlacingTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void anObjectOpenedOverARadialSlotGoesBackIntoThatSlot(GameTestHelper helper) {
+        try {
+            ServerPlayer player = mirrored(helper, new ItemStack(Items.IRON_PICKAXE));
+            PhysicsEntity held = PhysicsEntity.inHand(player, InteractionHand.MAIN_HAND);
+            helper.assertTrue(held != null && !player.getMainHandItem().isEmpty(), "not held with the real item");
+            int selected = player.getInventory().selected;
+            int slot = (selected + 3) % 9;
+            new Grip(false, Grip.INTO_SLOT - slot).apply(player);
+            helper.assertTrue(player.getInventory().getItem(slot).is(Items.IRON_PICKAXE), "not in slot " + slot);
+            helper.assertTrue(player.getMainHandItem().isEmpty(), "the hand kept the real item");
+            helper.assertTrue(held.isRemoved(), "the object is still there");
+            int count = 0;
+            for (int i = 0; i < 36; i++) if (player.getInventory().getItem(i).is(Items.IRON_PICKAXE)) count++;
+            helper.assertTrue(count == 1, "there are " + count + " pickaxes");
+            helper.succeed();
+        } finally {
+            PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
+        }
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aBookRestingInARecessCountsTowardsTheShelfSignal(GameTestHelper helper) {
         BlockPos at = shelfNear(helper);

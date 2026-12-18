@@ -473,6 +473,20 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         return true;
     }
 
+    /** Put it away in one particular slot of the hotbar, if that is free; else wherever there is room. */
+    public void stowInto(ServerPlayer player, int slot) {
+        var inventory = player.getInventory();
+        if (slot >= 0 && slot < 9 && inventory.getItem(slot).isEmpty() && inventory.selected != slot) {
+            // Out of the hand first (the real item that stayed there), then into the slot.
+            dropMirror();
+            inventory.setItem(slot, getItem().copy());
+            playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);
+            discard();
+        } else {
+            stow(player);
+        }
+    }
+
     @Override
     public void stow(ServerPlayer player) {
         if (player.getInventory().add(getItem().copy())) {

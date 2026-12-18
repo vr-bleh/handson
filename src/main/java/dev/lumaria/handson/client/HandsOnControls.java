@@ -64,8 +64,7 @@ final class HandsOnControls {
             if (applyLayout()) HandsConfig.markLayoutApplied();
         }
         keepHandsOnTheirSlots(player);
-        var scroll = VisorAPI.client().getInputManager().getActionScrollMouse(org.vmstudio.visor.api.common.HandType.MAIN);
-        if (scroll != null) Radial.stick(scroll.getState());
+        Radial.tick(player);
     }
 
     private static void keepHandsOnTheirSlots(LocalPlayer player) {
@@ -107,12 +106,11 @@ final class HandsOnControls {
         bind(game, "sprint", NONE, NONE);
         bind(game, "mouse_right_main", OculusTouchProfile.BUTTON_B, OculusTouchProfile.BUTTON_Y);
         bind(game, "mouse_right_offhand", OculusTouchProfile.BUTTON_Y, OculusTouchProfile.BUTTON_B);
-        // The right stick: its click (carried by the middle click) opens the radial hotbar, and its push (the scroll, which is
-        // otherwise only the game's own hotbar scroll, held off) chooses. The left menu button (carried by the screenshot)
-        // opens the inventory.
+        // The right stick's click (carried by the middle click) opens the radial hotbar; the left menu button (carried by the
+        // screenshot) opens the inventory. The stick's push is not used (the scroll is held off).
         bind(game, "mouse_middle_main", OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT, OculusTouchProfile.BUTTON_THUMBSTICK_LEFT);
         bind(game, "mouse_middle_offhand", NONE, NONE);
-        bind(game, "mouse_scroll_main", OculusTouchProfile.VEC2_THUMBSTICK_RIGHT, OculusTouchProfile.VEC2_THUMBSTICK_LEFT);
+        bind(game, "mouse_scroll_main", NONE, NONE);
         bind(game, "mouse_scroll_offhand", NONE, NONE);
         bind(game, "screenshot", OculusTouchProfile.BUTTON_MENU, NONE);
         // Pause is on the left stick click until it has a button of its own; the right stick is the radial hotbar.
