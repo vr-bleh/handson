@@ -259,6 +259,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         HandType hand = id.equals("hotbar_main") ? HandType.MAIN : id.equals("hotbar_offhand") ? HandType.OFFHAND : null;
         LocalPlayer player = Minecraft.getInstance().player;
         if (hand == null || player == null) return;
+        // Visor's own hotbar menu on the grips is gone: the grips are only for grabbing, whatever is in the hand.
+        event.setCanceled(true);
         InteractionHand mcHand = hand == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         boolean offhand = hand == HandType.OFFHAND;
 

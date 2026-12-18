@@ -31,13 +31,13 @@ final class Radial {
     private Radial() {}
 
     private static final ResourceLocation RING = ResourceLocation.fromNamespaceAndPath("handson", "textures/gui/slot_ring.png");
-    /** Twelve places round the ring, clockwise from up: a quick action at each quarter, the hotbar slots 1 to 7 between. */
-    private static final int SECTORS = 12;
-    /** The hotbar slot (0 to 8) of each place, or -1 for a quick action and -2 for nothing yet. */
-    private static final int[] SLOT_OF = {-1, 1, 2, -1, 3, 4, -1, 5, 6, -1, 7, -2};
+    /** Eight places round the ring, clockwise from up: one kept for quick actions, then the seven middle hotbar slots. */
+    private static final int SECTORS = 8;
+    /** The hotbar slot (0 to 8) of each place, or -1 for the quick action place. The hands' own slots are not shown. */
+    private static final int[] SLOT_OF = {-1, 1, 2, 3, 4, 5, 6, 7};
     /** The hands: the left is the first slot, the right the last. */
     static final int LEFT_HAND = 0, RIGHT_HAND = 8;
-    private static final float RADIUS = 0.22f, SLOT = 0.055f;
+    private static final float RADIUS = 0.2f, SLOT = 0.055f;
     /** How near a hand has to be to a slot to be in it. */
     private static final double REACH = 0.085;
 
