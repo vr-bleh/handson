@@ -244,8 +244,16 @@ final class Radial {
         int hand = type == HandType.MAIN ? RIGHT_HAND : LEFT_HAND;
         var inventory = player.getInventory();
         if (game.gameMode == null || slot < 0 || inventory.getItem(slot).isEmpty() || !inventory.getItem(hand).isEmpty()) return false;
-        // The item goes to the hand's own slot, and from there is taken out as an object, as it is from a hand.
-        game.gameMode.handleInventoryMouseClick(player.inventoryMenu.containerId, slot < 9 ? 36 + slot : slot, hand, ClickType.SWAP, player);
+        // One item goes to the hand's own slot, and from there is taken out as an object, as it is from a hand. A stack
+        // keeps the rest where it was (taking the whole stack would leave the other items in the hand, to come out one by one).
+        int container = player.inventoryMenu.containerId, from = slot < 9 ? 36 + slot : slot, to = 36 + hand;
+        if (inventory.getItem(slot).getCount() == 1) {
+            game.gameMode.handleInventoryMouseClick(container, from, hand, ClickType.SWAP, player);
+        } else {
+            game.gameMode.handleInventoryMouseClick(container, from, 0, ClickType.PICKUP, player);
+            game.gameMode.handleInventoryMouseClick(container, to, 1, ClickType.PICKUP, player);
+            game.gameMode.handleInventoryMouseClick(container, from, 0, ClickType.PICKUP, player);
+        }
         buzz(type, 2500);
         return true;
     }
