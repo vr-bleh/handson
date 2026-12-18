@@ -219,6 +219,9 @@ final class Radial {
         RenderType type = RenderType.text(PICTURE[lit]);
         Radial.quad(buffers.getBuffer(type), pose, centre.subtract(camera), ACROSS, UP, NORMAL, PICTURE_SIZE / 2f * PIXEL, 255, 255, 255, 255, light);
         buffers.endBatch(type);
+        // The world's things are still waiting to be drawn (the game draws them after this stage): draw them now, in the
+        // world's lighting, or they would be drawn in the menu's lighting below, and come out darker, lit from underneath.
+        buffers.endBatch();
         // Items are lit evenly from the viewer's side, with no light and shade across them, so no face is dark.
         com.mojang.blaze3d.platform.Lighting.setupForFlatItems();
         for (int index = 0; index < 9; index++) {
