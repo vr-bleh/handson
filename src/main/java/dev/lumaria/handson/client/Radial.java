@@ -22,24 +22,35 @@ import org.vmstudio.visor.api.client.player.pose.PlayerPoseType;
 import org.vmstudio.visor.api.common.HandType;
 
 /**
- * The hotbar as a place, not a list: click the right stick and a ring of slots opens in front of you and stays where it
- * opened. Each slot holds an item of the hotbar's seven middle slots (the two end slots are your hands). Reach in and grip
- * to take an item out as a physical object; let go of an object in a slot to put it back. Four sectors (up, right, down,
- * left) are kept for quick actions. Click the stick again to close it.
+ * The hotbar as a place, not a list: click the right stick and Visor's own grip menu picture (its 3 by 3 grid of slots, from
+ * Visor's files) opens just in front of your right hand and stays where it opened. The grid is laid out as Visor lays it out:
+ * the centre and top-left places are the two hands' slots, so they are empty here, and the other seven are the middle
+ * hotbar slots. Reach in and grip to take an item out as a physical object; let go of an object over a slot to put it back.
+ * The centre place is kept for quick actions. Click the stick again to close it.
  */
 final class Radial {
     private Radial() {}
 
-    private static final ResourceLocation RING = ResourceLocation.fromNamespaceAndPath("handson", "textures/gui/slot_ring.png");
-    /** Eight places round the ring, clockwise from up: one kept for quick actions, then the seven middle hotbar slots. */
-    private static final int SECTORS = 8;
-    /** The hotbar slot (0 to 8) of each place, or -1 for the quick action place. The hands' own slots are not shown. */
-    private static final int[] SLOT_OF = {-1, 1, 2, 3, 4, 5, 6, 7};
-    /** The hands: the left is the first slot, the right the last. */
+    /**
+     * Visor's grip menu pictures (in Visor's own jar), one for each place with that place lit: the centre, then clockwise
+     * from the top.
+     */
+    private static final ResourceLocation[] PICTURE = new ResourceLocation[9];
+    static {
+        String[] names = {"default", "top", "top_right", "right", "bottom_right", "bottom", "bottom_left", "left", "top_left"};
+        for (int i = 0; i < 9; i++) {
+            PICTURE[i] = ResourceLocation.fromNamespaceAndPath("visor", "textures/gui/overlays/hotbar/" + names[i] + ".png");
+        }
+    }
+    /** The picture is 98 pixels square; a slot is the middle of its cell. Where each place's middle is, in pixels. */
+    private static final int[][] CELL = {{49, 49}, {49, 13}, {85, 13}, {85, 49}, {85, 85}, {49, 85}, {13, 85}, {13, 49}, {13, 13}};
+    private static final int PICTURE_SIZE = 98;
+    /** The hands: the left is the first slot (the centre place), the right the last (top left). Their places stay empty. */
     static final int LEFT_HAND = 0, RIGHT_HAND = 8;
-    private static final float RADIUS = 0.2f, SLOT = 0.055f;
+    /** Metres to a pixel of the picture. */
+    private static final float PIXEL = 0.0034f;
     /** How near a hand has to be to a slot to be in it. */
-    private static final double REACH = 0.085;
+    private static final double REACH = 0.065;
 
     private static boolean open;
     private static Vec3 centre = Vec3.ZERO;
@@ -50,7 +61,7 @@ final class Radial {
         return open;
     }
 
-    /** The right stick was clicked: open the ring where you are looking, or close it. */
+    /** The right stick was clicked: open the grid in front of the right hand, or close it. */
     static void clicked() {
         if (open) {
             open = false;
@@ -61,12 +72,11 @@ final class Radial {
         var poses = local.getPoseData(PlayerPoseType.RENDER);
         if (poses == null) return;
         Vec3 head = poses.getHmd().getPositionVec3();
-        Vec3 look = poses.getHmd().getDirectionVec3();
-        Vec3 ahead = new Vec3(look.x, 0, look.z);
-        if (ahead.lengthSqr() < 1.0e-4) ahead = new Vec3(0, 0, 1);
-        ahead = ahead.normalize();
-        // In front of the chest, a little lower than the eyes, and turned to face the head, where it stays.
-        centre = head.add(ahead.scale(0.6)).add(0, -0.35, 0);
+        Vec3 hand = poses.getHand(HandType.MAIN).getPositionVec3().add(HandCollision.offset(HandType.MAIN));
+        Vec3 outward = hand.subtract(head);
+        if (outward.lengthSqr() < 1.0e-4) outward = poses.getHmd().getDirectionVec3();
+        // Just beyond the right hand, as seen from the head, turned to face the head, where it stays.
+        centre = hand.add(outward.normalize().scale(0.2));
         Vec3 back = head.subtract(centre);
         NORMAL.set((float) back.x, (float) back.y, (float) back.z).normalize();
         ACROSS.set(0, 1, 0).cross(NORMAL).normalize();
@@ -76,18 +86,22 @@ final class Radial {
         buzz(HandType.OFFHAND, 1200);
     }
 
-    /** A place on the ring, in the world. */
-    private static Vec3 place(int sector) {
-        double angle = Math.toRadians(sector * (360.0 / SECTORS));
-        float x = (float) Math.sin(angle) * RADIUS, y = (float) Math.cos(angle) * RADIUS;
+    /** A place of the grid, in the world. */
+    private static Vec3 place(int index) {
+        float x = (CELL[index][0] - PICTURE_SIZE / 2f) * PIXEL, y = -(CELL[index][1] - PICTURE_SIZE / 2f) * PIXEL;
         return centre.add(ACROSS.x * x + UP.x * y, ACROSS.y * x + UP.y * y, ACROSS.z * x + UP.z * y);
     }
 
-    /** The hotbar slot whose place on the ring this point is in, or -1. */
+    /** Whether this place holds a hotbar slot you can reach into (the hands' places and the quick action one do not). */
+    private static boolean isSlot(int index) {
+        return index != LEFT_HAND && index != RIGHT_HAND;
+    }
+
+    /** The hotbar slot whose place on the grid this point is in, or -1. */
     static int slotNear(Vec3 hand) {
         if (!open) return -1;
-        for (int sector = 0; sector < SECTORS; sector++) {
-            if (SLOT_OF[sector] >= 0 && place(sector).distanceTo(hand) <= REACH) return SLOT_OF[sector];
+        for (int index = 0; index < 9; index++) {
+            if (isSlot(index) && place(index).distanceTo(hand) <= REACH) return index;
         }
         return -1;
     }
@@ -130,7 +144,7 @@ final class Radial {
         VisorAPI.client().getInputManager().triggerHapticPulseMicroSec(hand, micros);
     }
 
-    /** Draw the ring, where it opened, turned to face the head. */
+    /** Draw the grid, where it opened, turned to face the head. */
     static void render(RenderLevelStageEvent event) {
         if (!open || event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
         var game = Minecraft.getInstance();
@@ -140,26 +154,19 @@ final class Radial {
         Vec3 camera = event.getCamera().getPosition();
         var buffers = game.renderBuffers().bufferSource();
         Quaternionf face = new Quaternionf().setFromNormalized(new Matrix3f(ACROSS, UP, NORMAL));
-        VertexConsumer ring = buffers.getBuffer(RenderType.entityTranslucent(RING));
         int light = LightTexture.pack(15, 15);
-        for (int sector = 0; sector < SECTORS; sector++) {
-            int slot = SLOT_OF[sector];
-            if (slot == -2) continue;
-            Vec3 at = place(sector);
-            boolean hovered = slot >= 0 && (slot == hoverMain || slot == hoverOff);
-            float size = slot >= 0 ? SLOT : SLOT * 0.6f;
-            int r = 255, g = hovered ? 230 : 255, b = hovered ? 110 : 255, a = slot >= 0 ? 255 : 110;
-            quad(ring, pose, at.subtract(camera), size * (hovered ? 1.15f : 1f), r, g, b, a, light);
-        }
-        buffers.endBatch(RenderType.entityTranslucent(RING));
-        for (int sector = 0; sector < SECTORS; sector++) {
-            int slot = SLOT_OF[sector];
-            if (slot < 0) continue;
-            ItemStack stack = player.getInventory().getItem(slot);
+        // Visor's picture, with the place a hand is in lit (the main hand's, else the off hand's).
+        int lit = hoverMain >= 0 ? hoverMain : Math.max(hoverOff, 0);
+        RenderType type = RenderType.entityTranslucent(PICTURE[lit]);
+        quad(buffers.getBuffer(type), pose, centre.subtract(camera), PICTURE_SIZE / 2f * PIXEL, 255, 255, 255, 255, light);
+        buffers.endBatch(type);
+        for (int index = 0; index < 9; index++) {
+            if (!isSlot(index)) continue;
+            ItemStack stack = player.getInventory().getItem(index);
             if (stack.isEmpty()) continue;
-            boolean hovered = slot == hoverMain || slot == hoverOff;
-            Vec3 at = place(sector).add(NORMAL.x * 0.02, NORMAL.y * 0.02, NORMAL.z * 0.02).subtract(camera);
-            float size = SLOT * (hovered ? 1.5f : 1.25f);
+            boolean hovered = index == hoverMain || index == hoverOff;
+            Vec3 at = place(index).add(NORMAL.x * 0.012, NORMAL.y * 0.012, NORMAL.z * 0.012).subtract(camera);
+            float size = 16 * PIXEL * (hovered ? 1.25f : 1f);
             pose.pushPose();
             pose.translate(at.x, at.y, at.z);
             pose.mulPose(face);
@@ -169,9 +176,27 @@ final class Radial {
             pose.popPose();
         }
         buffers.endBatch();
+        // The name of the item a hand is over, under the grid as Visor puts it.
+        if (lit > 0) {
+            ItemStack stack = player.getInventory().getItem(lit);
+            if (!stack.isEmpty()) {
+                var name = stack.getHoverName();
+                Vec3 under = centre.subtract(camera).add(UP.x * -(PICTURE_SIZE / 2f + 8) * PIXEL, UP.y * -(PICTURE_SIZE / 2f + 8) * PIXEL,
+                    UP.z * -(PICTURE_SIZE / 2f + 8) * PIXEL);
+                pose.pushPose();
+                pose.translate(under.x, under.y, under.z);
+                pose.mulPose(face);
+                float text = PIXEL * 1.1f;
+                pose.scale(text, -text, text);
+                game.font.drawInBatch(name, -game.font.width(name) / 2f, -4, 0xFFFFFFFF, false, pose.last().pose(), buffers,
+                    net.minecraft.client.gui.Font.DisplayMode.NORMAL, 0x80000000, light);
+                pose.popPose();
+                buffers.endBatch();
+            }
+        }
     }
 
-    /** A square of the ring's picture, facing the head, centred at {@code at} (already relative to the camera). */
+    /** A square of the grid's picture, facing the head, centred at {@code at} (already relative to the camera). */
     private static void quad(VertexConsumer buffer, PoseStack pose, Vec3 at, float half, int r, int g, int b, int a, int light) {
         var last = pose.last();
         float[][] corner = {{-1, -1, 0, 1}, {1, -1, 1, 1}, {1, 1, 1, 0}, {-1, 1, 0, 0}};
