@@ -222,8 +222,12 @@ final class Radial {
         // The world's things are still waiting to be drawn (the game draws them after this stage): draw them now, in the
         // world's lighting, or they would be drawn in the menu's lighting below, and come out darker, lit from underneath.
         buffers.endBatch();
-        // Items are lit evenly from the viewer's side, with no light and shade across them, so no face is dark.
-        com.mojang.blaze3d.platform.Lighting.setupForFlatItems();
+        // The menu's lights point the way they do on a screen, which in the world is some fixed direction, so an item on a
+        // grid facing another way is lit wrongly. Light it from the grid's own front instead (a little above and to each
+        // side), whichever way the grid faces: the front faces are bright and nothing is lit from behind.
+        com.mojang.blaze3d.systems.RenderSystem.setShaderLights(
+            new Vector3f(NORMAL).add(new Vector3f(UP).mul(0.35f)).add(new Vector3f(ACROSS).mul(0.25f)).normalize(),
+            new Vector3f(NORMAL).add(new Vector3f(UP).mul(0.35f)).sub(new Vector3f(ACROSS).mul(0.25f)).normalize());
         for (int index = 0; index < 9; index++) {
             int slot = SLOT_OF[index];
             if (slot < 0) continue;
