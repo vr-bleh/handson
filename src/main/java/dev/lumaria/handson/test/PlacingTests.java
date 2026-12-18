@@ -1729,6 +1729,26 @@ public class PlacingTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void droppedOverATakenSlotSwapsInsteadOfLosingAnything(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        player.getInventory().setItem(3, new ItemStack(Items.STICK));
+        PlacedItem disc = spawn(helper);
+        disc.stowInto(player, 3, InteractionHand.MAIN_HAND);
+        helper.assertTrue(disc.isRemoved(), "it stayed");
+        helper.assertTrue(player.getInventory().getItem(3).is(Items.MUSIC_DISC_CAT), "the slot did not get the dropped item");
+        boolean stickFound = player.getInventory().countItem(Items.STICK) == 1;
+        for (PlacedItem found : helper.getLevel().getEntitiesOfClass(PlacedItem.class, new net.minecraft.world.phys.AABB(player.blockPosition()).inflate(6))) {
+            if (found.getItem().is(Items.STICK)) stickFound = true;
+        }
+        helper.assertTrue(stickFound, "the old item was lost");
+        // An empty slot takes it with nothing coming out; the first inventory slot works too.
+        PlacedItem again = spawn(helper);
+        again.stowInto(player, 9, InteractionHand.MAIN_HAND);
+        helper.assertTrue(player.getInventory().getItem(9).is(Items.MUSIC_DISC_CAT), "inventory slot not used");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aBookRestingInARecessCountsTowardsTheShelfSignal(GameTestHelper helper) {
         BlockPos at = shelfNear(helper);

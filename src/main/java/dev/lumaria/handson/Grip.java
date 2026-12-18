@@ -124,7 +124,7 @@ public record Grip(boolean offhand, int target, Vector3f velocity, Vector3f spin
         }
         if (target <= INTO_SLOT) {
             PhysicsEntity thing = PhysicsEntity.inHand(player, hand);
-            if (thing instanceof PlacedItem object) object.stowInto(player, INTO_SLOT - target);
+            if (thing instanceof PlacedItem object) object.stowInto(player, INTO_SLOT - target, hand);
             else if (thing != null) thing.stow(player);
             return;
         }

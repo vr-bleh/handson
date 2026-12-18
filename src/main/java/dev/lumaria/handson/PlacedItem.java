@@ -584,18 +584,33 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         return true;
     }
 
-    /** Put it away in one particular slot of the hotbar, if that is free; else wherever there is room. */
-    public void stowInto(ServerPlayer player, int slot) {
+    /**
+     * Put it away in one particular slot: if that is free it goes in; if it holds something, the two swap, and that comes out
+     * into the same hand as an object. A slot that cannot be used puts it away wherever there is room.
+     */
+    public void stowInto(ServerPlayer player, int slot, InteractionHand hand) {
         var inventory = player.getInventory();
-        if (slot >= 0 && slot < 9 && inventory.getItem(slot).isEmpty() && inventory.selected != slot) {
-            // Out of the hand first (the real item that stayed there), then into the slot.
-            dropMirror();
-            inventory.setItem(slot, getItem().copy());
-            playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);
-            discard();
-        } else {
+        if (slot < 0 || slot >= 36 || slot == inventory.selected || slot == 0) {
             stow(player);
+            return;
         }
+        // Out of the hand first (the real item that stayed there), then into the slot.
+        dropMirror();
+        ItemStack old = inventory.getItem(slot).copy();
+        inventory.setItem(slot, getItem().copy());
+        playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);
+        discard();
+        if (old.isEmpty()) return;
+        if (HandsOn.canBeObject(old)) {
+            HeldGrip grip = HeldGrip.byTheRim(dev.lumaria.handson.api.ObjectShape.of(old));
+            HandsOn.place(player, old, Hands.position(player, hand), placed -> placed.hold(player, hand, grip));
+        } else {
+            inventory.placeItemBackInInventory(old);
+        }
+    }
+
+    public void stowInto(ServerPlayer player, int slot) {
+        stowInto(player, slot, InteractionHand.MAIN_HAND);
     }
 
     @Override

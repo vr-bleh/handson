@@ -45,7 +45,13 @@ final class Radial {
     /** The picture is 98 pixels square; a slot is the middle of its cell. Where each place's middle is, in pixels. */
     private static final int[][] CELL = {{49, 49}, {49, 13}, {85, 13}, {85, 49}, {85, 85}, {49, 85}, {13, 85}, {13, 49}, {13, 13}};
     private static final int PICTURE_SIZE = 98;
-    /** The hands: the left is the first slot (the centre place), the right the last (top left). Their places stay empty. */
+    /**
+     * The inventory slot each place of the grid shows, or -1 for none. The centre is kept for quick actions. Places run
+     * clockwise from the top: the seven middle hotbar slots, then (top left) the first slot of the inventory above the hotbar.
+     * The hands' own slots, the first and last of the hotbar, are not shown.
+     */
+    private static final int[] SLOT_OF = {-1, 1, 2, 3, 4, 5, 6, 7, 9};
+    /** The hands: the left is the first slot, the right the last. */
     static final int LEFT_HAND = 0, RIGHT_HAND = 8;
     /** Metres to a pixel of the picture. */
     private static final float PIXEL = 0.0034f;
@@ -73,13 +79,19 @@ final class Radial {
         if (poses == null) return;
         Vec3 head = poses.getHmd().getPositionVec3();
         Vec3 hand = poses.getHand(HandType.MAIN).getPositionVec3().add(HandCollision.offset(HandType.MAIN));
-        Vec3 outward = hand.subtract(head);
-        if (outward.lengthSqr() < 1.0e-4) outward = poses.getHmd().getDirectionVec3();
-        // Just beyond the right hand, as seen from the head, turned to face the head, where it stays.
-        centre = hand.add(outward.normalize().scale(0.2));
-        Vec3 back = head.subtract(centre);
-        NORMAL.set((float) back.x, (float) back.y, (float) back.z).normalize();
-        ACROSS.set(0, 1, 0).cross(NORMAL).normalize();
+        Vec3 pointing = poses.getHand(HandType.MAIN).getDirectionVec3();
+        if (pointing.lengthSqr() < 1.0e-4) pointing = hand.subtract(head);
+        pointing = pointing.normalize();
+        // Just beyond the right hand, along the way the hand points, and square to that angle (so tilting the hand tilts it),
+        // where it stays. If that would turn it away from you, it faces the head instead.
+        centre = hand.add(pointing.scale(0.2));
+        Vec3 toHead = head.subtract(centre).normalize();
+        Vec3 facing = pointing.reverse();
+        if (facing.dot(toHead) < 0.2) facing = toHead;
+        NORMAL.set((float) facing.x, (float) facing.y, (float) facing.z).normalize();
+        ACROSS.set(0, 1, 0).cross(NORMAL);
+        if (ACROSS.lengthSquared() < 0.01f) ACROSS.set((float) toHead.z, 0, (float) -toHead.x);
+        ACROSS.normalize();
         UP.set(NORMAL).cross(ACROSS).normalize();
         open = true;
         buzz(HandType.MAIN, 1200);
@@ -92,18 +104,19 @@ final class Radial {
         return centre.add(ACROSS.x * x + UP.x * y, ACROSS.y * x + UP.y * y, ACROSS.z * x + UP.z * y);
     }
 
-    /** Whether this place holds a hotbar slot you can reach into (the hands' places and the quick action one do not). */
-    private static boolean isSlot(int index) {
-        return index != LEFT_HAND && index != RIGHT_HAND;
-    }
-
-    /** The hotbar slot whose place on the grid this point is in, or -1. */
+    /** The inventory slot whose place on the grid this point is in, or -1. */
     static int slotNear(Vec3 hand) {
         if (!open) return -1;
         for (int index = 0; index < 9; index++) {
-            if (isSlot(index) && place(index).distanceTo(hand) <= REACH) return index;
+            if (SLOT_OF[index] >= 0 && place(index).distanceTo(hand) <= REACH) return SLOT_OF[index];
         }
         return -1;
+    }
+
+    /** Which place of the grid shows this inventory slot, or 0. */
+    private static int placeOf(int slot) {
+        for (int index = 0; index < 9; index++) if (SLOT_OF[index] == slot && slot >= 0) return index;
+        return 0;
     }
 
     /** Called every client tick while open: close it if you have walked off, and buzz as a hand goes into a slot. */
@@ -130,7 +143,7 @@ final class Radial {
         var inventory = player.getInventory();
         if (game.gameMode == null || slot < 0 || inventory.getItem(slot).isEmpty() || !inventory.getItem(hand).isEmpty()) return false;
         // The item goes to the hand's own slot, and from there is taken out as an object, as it is from a hand.
-        game.gameMode.handleInventoryMouseClick(player.inventoryMenu.containerId, 36 + slot, hand, ClickType.SWAP, player);
+        game.gameMode.handleInventoryMouseClick(player.inventoryMenu.containerId, slot < 9 ? 36 + slot : slot, hand, ClickType.SWAP, player);
         buzz(type, 2500);
         return true;
     }
@@ -156,15 +169,16 @@ final class Radial {
         Quaternionf face = new Quaternionf().setFromNormalized(new Matrix3f(ACROSS, UP, NORMAL));
         int light = LightTexture.pack(15, 15);
         // Visor's picture, with the place a hand is in lit (the main hand's, else the off hand's).
-        int lit = hoverMain >= 0 ? hoverMain : Math.max(hoverOff, 0);
+        int lit = placeOf(hoverMain >= 0 ? hoverMain : hoverOff);
         RenderType type = RenderType.entityTranslucent(PICTURE[lit]);
         quad(buffers.getBuffer(type), pose, centre.subtract(camera), PICTURE_SIZE / 2f * PIXEL, 255, 255, 255, 255, light);
         buffers.endBatch(type);
         for (int index = 0; index < 9; index++) {
-            if (!isSlot(index)) continue;
-            ItemStack stack = player.getInventory().getItem(index);
+            int slot = SLOT_OF[index];
+            if (slot < 0) continue;
+            ItemStack stack = player.getInventory().getItem(slot);
             if (stack.isEmpty()) continue;
-            boolean hovered = index == hoverMain || index == hoverOff;
+            boolean hovered = slot == hoverMain || slot == hoverOff;
             Vec3 at = place(index).add(NORMAL.x * 0.012, NORMAL.y * 0.012, NORMAL.z * 0.012).subtract(camera);
             float size = 16 * PIXEL * (hovered ? 1.25f : 1f);
             pose.pushPose();
@@ -177,10 +191,12 @@ final class Radial {
         }
         buffers.endBatch();
         // The name of the item a hand is over, under the grid as Visor puts it.
-        if (lit > 0) {
-            ItemStack stack = player.getInventory().getItem(lit);
+        if (SLOT_OF[lit] >= 0) {
+            ItemStack stack = player.getInventory().getItem(SLOT_OF[lit]);
             if (!stack.isEmpty()) {
-                var name = stack.getHoverName();
+                // In the item's rarity colour, and in italics if it has been named, as Visor does.
+                var name = net.minecraft.network.chat.Component.empty().append(stack.getHoverName()).withStyle(stack.getRarity().color());
+                if (stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) name.withStyle(net.minecraft.ChatFormatting.ITALIC);
                 Vec3 under = centre.subtract(camera).add(UP.x * -(PICTURE_SIZE / 2f + 8) * PIXEL, UP.y * -(PICTURE_SIZE / 2f + 8) * PIXEL,
                     UP.z * -(PICTURE_SIZE / 2f + 8) * PIXEL);
                 pose.pushPose();
