@@ -287,6 +287,11 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                     }
                     Entity item = target(player, hand);
                     if (item != null) {
+                        // Taken out of the other hand: that hand's item is gone with it, so do not draw it there while the
+                        // server's word that the real item left reaches this computer.
+                        HandType other = hand == HandType.MAIN ? HandType.OFFHAND : HandType.MAIN;
+                        InteractionHand otherHand = hand == HandType.MAIN ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+                        if (item instanceof PhysicsEntity thing && thing.isHeldBy(player, otherHand)) HeldDiscPose.hideFor(other, 20);
                         send(closing(offhand, hand, item));
                     } else if (frameGrip(player, hand, offhand) instanceof Grip fromFrame) {
                         // An item in a frame: take it out as an object.
