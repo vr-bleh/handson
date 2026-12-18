@@ -12,6 +12,14 @@ import net.neoforged.fml.loading.FMLPaths;
 public final class HandsConfig {
     /** The highest Speed or Strength anyone may set for themselves, 1 to 10. Lower it on a server with strangers. */
     public static volatile int maxStat = Stats.MAX;
+    /** The hands stay on the end slots of the hotbar (right on the last, left on the first). */
+    public static volatile boolean fixedHandSlots = true;
+    /** Register Hands On's own controller actions (the inventory button). Turn off if controls misbehave. */
+    public static volatile boolean ownActions = true;
+    /** Apply the Hands On controller layout once, by itself. */
+    public static volatile boolean autoLayout = true;
+    /** The layout has been applied (so it is not forced again). Delete the line to apply it again. */
+    public static volatile boolean layoutApplied = false;
 
     private HandsConfig() {}
 
@@ -30,8 +38,37 @@ public final class HandsConfig {
         // Off by default: log how long the mod's own work takes, every 30 seconds.
         Profile.enabled = Profile.enabled || Boolean.parseBoolean(properties.getProperty("profile", "false").trim());
         properties.setProperty("profile", Boolean.toString(Profile.enabled));
+        fixedHandSlots = Boolean.parseBoolean(properties.getProperty("fixedHandSlots", "true").trim());
+        autoLayout = Boolean.parseBoolean(properties.getProperty("autoLayout", "true").trim());
+        layoutApplied = Boolean.parseBoolean(properties.getProperty("layoutApplied", "false").trim());
+        ownActions = Boolean.parseBoolean(properties.getProperty("ownActions", "true").trim());
+        properties.setProperty("ownActions", Boolean.toString(ownActions));
+        properties.setProperty("fixedHandSlots", Boolean.toString(fixedHandSlots));
+        properties.setProperty("autoLayout", Boolean.toString(autoLayout));
+        properties.setProperty("layoutApplied", Boolean.toString(layoutApplied));
+        write(file, properties);
+    }
+
+    /** Remember that the controller layout has been applied. */
+    public static void markLayoutApplied() {
+        layoutApplied = true;
+        Path file = FMLPaths.CONFIGDIR.get().resolve("handson.properties");
+        Properties properties = new Properties();
+        if (Files.exists(file)) {
+            try (InputStream in = Files.newInputStream(file)) {
+                properties.load(in);
+            } catch (IOException | IllegalArgumentException e) {
+                return;
+            }
+        }
+        properties.setProperty("layoutApplied", "true");
+        write(file, properties);
+    }
+
+    private static void write(Path file, Properties properties) {
         try (OutputStream out = Files.newOutputStream(file)) {
-            properties.store(out, "Hands On. maxStat: the highest Speed or Strength a player may set, 1 to 10. profile: log how long Hands On takes.");
+            properties.store(out, "Hands On. maxStat: the highest Speed or Strength a player may set, 1 to 10. profile: log how long Hands On takes."
+                + " fixedHandSlots: hands stay on the end hotbar slots. autoLayout: apply the controller layout once. layoutApplied: it has been.");
         } catch (IOException e) {
             // A read-only config folder is not worth stopping the game for.
         }
