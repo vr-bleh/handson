@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -166,6 +167,38 @@ final class Radial {
         if (off != hoverOff && off >= 0) Radial.buzz(HandType.OFFHAND, 500);
         hoverMain = main;
         hoverOff = off;
+        tap(player, HandType.MAIN, main);
+        tap(player, HandType.OFFHAND, off);
+    }
+
+    private final boolean[] poked = new boolean[2];
+    private final long[] lastTap = {-100, -100};
+
+    /**
+     * A tap: a hand that is holding an object pushes it into a taken slot (through the picture, towards where it faces)
+     * and the two swap: the object goes in, what was there comes out into the same hand.
+     */
+    private void tap(LocalPlayer player, HandType type, int slot) {
+        int side = type == HandType.MAIN ? 0 : 1;
+        var local = VisorAPI.client().getVRLocalPlayer();
+        InteractionHand mcHand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+        if (slot < 0 || local == null || local.getPoseData() == null
+            || dev.lumaria.handson.api.PhysicsEntity.inHand(player, mcHand) == null || player.getInventory().getItem(slot).isEmpty()) {
+            poked[side] = false;
+            return;
+        }
+        Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
+        Vec3 from = place(placeOf(slot));
+        double depth = (hand.x - from.x) * NORMAL.x + (hand.y - from.y) * NORMAL.y + (hand.z - from.z) * NORMAL.z;
+        long now = player.level().getGameTime();
+        if (depth < -0.025 && !poked[side] && now - lastTap[side] > 20) {
+            poked[side] = true;
+            lastTap[side] = now;
+            Radial.buzz(type, 2500);
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(Radial.putBack(type == HandType.OFFHAND, slot));
+        } else if (depth > -0.01) {
+            poked[side] = false;
+        }
     }
 
 

@@ -427,7 +427,8 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         // Opened over a slot of the radial hotbar: the object goes back into it.
         if (held != null && Radial.isOpen()) {
             int slot = Radial.slotNear(where);
-            if (slot >= 0) {
+            // Over a free slot it goes in. Over a taken one it is just let go (a swap is a tap of the held object on the slot).
+            if (slot >= 0 && player.getInventory().getItem(slot).isEmpty()) {
                 send(Radial.putBack(offhand, slot));
                 return;
             }
