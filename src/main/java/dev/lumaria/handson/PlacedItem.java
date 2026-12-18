@@ -201,14 +201,14 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
      */
     public String decoRefusal(ServerPlayer player) {
         if (noDeco) return "Items dropped when someone dies cannot be kept as decoration.";
-        if (getItem().is(HandsOn.NO_DECO)) return "That is too valuable to keep as decoration.";
+        if (getItem().is(HandsOn.NO_DECO)) return "That cannot be kept as decoration here.";
         int mine = 0;
-        for (net.minecraft.server.level.ServerLevel level : player.server.getAllLevels()) {
+        if (HandsConfig.maxDecoPerPlayer > 0) for (net.minecraft.server.level.ServerLevel level : player.server.getAllLevels()) {
             for (net.minecraft.world.entity.Entity found : level.getAllEntities()) {
                 if (found instanceof PlacedItem other && other != this && other.isDeco() && player.getUUID().equals(other.decoOwner)) mine++;
             }
         }
-        if (mine >= HandsConfig.maxDecoPerPlayer) return "You already keep " + mine + " decorations: take one back first.";
+        if (HandsConfig.maxDecoPerPlayer > 0 && mine >= HandsConfig.maxDecoPerPlayer) return "You already keep " + mine + " decorations: take one back first.";
         return null;
     }
 

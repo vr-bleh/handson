@@ -231,7 +231,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         NeoForge.EVENT_BUS.addListener(this::outline);
         HandsOnControls.register(this);
         NeoForge.EVENT_BUS.addListener(Radial::render);
-        NeoForge.EVENT_BUS.addListener(PauseButton::render);
         com.mojang.logging.LogUtils.getLogger().info("Hands On: grip grabbing registered with Visor");
     }
 

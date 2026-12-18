@@ -65,7 +65,6 @@ final class HandsOnControls {
         }
         keepHandsOnTheirSlots(player);
         Radial.tick(player);
-        PauseButton.tick();
     }
 
     private static void keepHandsOnTheirSlots(LocalPlayer player) {
@@ -116,8 +115,8 @@ final class HandsOnControls {
         bind(game, "mouse_scroll_main", NONE, NONE);
         bind(game, "mouse_scroll_offhand", NONE, NONE);
         bind(game, "screenshot", OculusTouchProfile.BUTTON_MENU, NONE);
-        // Pause sits on X (otherwise free) until it has a button of its own.
-        bind(game, "menu", OculusTouchProfile.BUTTON_X, OculusTouchProfile.BUTTON_A);
+        // Pause is a button in the inventory screen (next to the other buttons there), so no controller button is spent on it.
+        bind(game, "menu", NONE, NONE);
         game.save();
         var options = Minecraft.getInstance().options;
         options.toggleSprint().set(false);

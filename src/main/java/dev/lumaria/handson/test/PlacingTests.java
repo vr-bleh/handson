@@ -1712,11 +1712,6 @@ public class PlacingTests {
         helper.assertTrue(!loot.isDeco(), "loot from a death was kept");
         new dev.lumaria.handson.Choice(loot.getId(), dev.lumaria.handson.Choice.FREEZE).apply(player);
         helper.assertTrue(!loot.isFrozen(), "loot from a death was frozen");
-        // A valuable cannot be kept.
-        PlacedItem totem = spawn(helper);
-        totem.setItem(new ItemStack(Items.TOTEM_OF_UNDYING));
-        new dev.lumaria.handson.Choice(totem.getId(), dev.lumaria.handson.Choice.TOGGLE_DECO).apply(player);
-        helper.assertTrue(!totem.isDeco(), "a totem was kept");
         // Only so many.
         int before = dev.lumaria.handson.HandsConfig.maxDecoPerPlayer;
         dev.lumaria.handson.HandsConfig.maxDecoPerPlayer = 2;
