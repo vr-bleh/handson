@@ -10,15 +10,16 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
-/** The game menu (pause) as a button at the bottom left of the inventory screen, beside EMI's, so it needs no controller button. */
+/** The game menu (pause) as a button at the bottom left of the inventory screen, beside the panel, so it needs no controller button. */
 final class PauseInInventory {
     private PauseInInventory() {}
 
     static void add(ScreenEvent.Init.Post event) {
         var screen = event.getScreen();
         if (!(screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen)) return;
-        // Next to EMI's two buttons in the bottom left corner.
-        Button button = new Button(44, screen.height - 23, 20, 20, Component.empty(),
+        // Beside the panel on its left: the mirror of where it first sat (6 to its right, 4 down from its top).
+        var panel = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) screen;
+        Button button = new Button(panel.getGuiLeft() - 26, panel.getGuiTop() + 4, 20, 20, Component.empty(),
             pressed -> Minecraft.getInstance().setScreen(new PauseScreen(true)), supplier -> Component.literal("Game menu")) {
             @Override
             protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
