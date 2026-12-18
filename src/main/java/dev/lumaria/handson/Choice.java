@@ -39,8 +39,16 @@ public record Choice(int target, int what) implements CustomPacketPayload {
             || object.distanceToSqr(player.getEyePosition()) > 36) {
             return;
         }
-        if (what == TOGGLE_DECO) object.setDeco(!object.isDeco());
+        boolean turningOn = what == TOGGLE_DECO && !object.isDeco() || what == FREEZE && !object.isFrozen();
+        if (turningOn) {
+            String refusal = object.decoRefusal(player);
+            if (refusal != null) {
+                player.displayClientMessage(net.minecraft.network.chat.Component.literal(refusal), true);
+                return;
+            }
+        }
+        if (what == TOGGLE_DECO) object.setDecoBy(player, !object.isDeco());
         else if (what == PICK_UP) object.pickUp(player);
-        else if (what == FREEZE) object.setFrozen(!object.isFrozen());
+        else if (what == FREEZE) object.setFrozenBy(player, !object.isFrozen());
     }
 }

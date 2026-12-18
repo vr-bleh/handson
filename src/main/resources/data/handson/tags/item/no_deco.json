@@ -1,0 +1,23 @@
+{
+ "values": [
+  "minecraft:elytra",
+  "minecraft:totem_of_undying",
+  "minecraft:nether_star",
+  "minecraft:beacon",
+  "minecraft:dragon_egg",
+  "minecraft:enchanted_golden_apple",
+  "minecraft:netherite_ingot",
+  "minecraft:netherite_block",
+  "minecraft:ender_chest",
+  "minecraft:netherite_sword",
+  "minecraft:netherite_pickaxe",
+  "minecraft:netherite_axe",
+  "minecraft:netherite_shovel",
+  "minecraft:netherite_hoe",
+  "minecraft:netherite_helmet",
+  "minecraft:netherite_chestplate",
+  "minecraft:netherite_leggings",
+  "minecraft:netherite_boots",
+  "#c:shulker_boxes"
+ ]
+}

@@ -169,10 +169,47 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         super.hold(player, hand, grip);
     }
 
+    /** Server: mark who keeps it, then as {@link #setDeco}. */
+    public void setDecoBy(ServerPlayer player, boolean deco) {
+        decoOwner = deco ? player.getUUID() : null;
+        setDeco(deco);
+    }
+
+    public void setFrozenBy(ServerPlayer player, boolean frozen) {
+        if (frozen) decoOwner = player.getUUID();
+        setFrozen(frozen);
+    }
+
     public void setDeco(boolean deco) {
         entityData.set(DECO, deco);
         life = 0;
         if (deco) playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.6f, 1.4f);
+    }
+
+    /** Server: from the loot of a dead player: never decoration. */
+    private boolean noDeco;
+    /** Server: who marked it as decoration, for the limit. */
+    private java.util.UUID decoOwner;
+
+    public void setNoDeco(boolean value) {
+        noDeco = value;
+    }
+
+    /**
+     * Why this player may not keep it as decoration or frozen, or null if they may. Turning it off is always allowed.
+     * The limits are there so an important item cannot be made to outlast a death, or a world be filled with things.
+     */
+    public String decoRefusal(ServerPlayer player) {
+        if (noDeco) return "Items dropped when someone dies cannot be kept as decoration.";
+        if (getItem().is(HandsOn.NO_DECO)) return "That is too valuable to keep as decoration.";
+        int mine = 0;
+        for (net.minecraft.server.level.ServerLevel level : player.server.getAllLevels()) {
+            for (net.minecraft.world.entity.Entity found : level.getAllEntities()) {
+                if (found instanceof PlacedItem other && other != this && other.isDeco() && player.getUUID().equals(other.decoOwner)) mine++;
+            }
+        }
+        if (mine >= HandsConfig.maxDecoPerPlayer) return "You already keep " + mine + " decorations: take one back first.";
+        return null;
     }
 
     /** Server: ticks since it was last held, for the despawn. */
@@ -614,6 +651,8 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         if (entityData.get(VISOR_SIZE) > 0) tag.putFloat("VisorSize", entityData.get(VISOR_SIZE));
         tag.putBoolean("Deco", isDeco());
         tag.putBoolean("Frozen", isFrozen());
+        tag.putBoolean("NoDeco", noDeco);
+        if (decoOwner != null) tag.putUUID("DecoOwner", decoOwner);
         if (entityData.get(BOOK_TYPE) >= 0) tag.putInt("BookType", entityData.get(BOOK_TYPE));
     }
 
@@ -627,6 +666,8 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         // One placed before objects could despawn is kept, so nobody loses what they put down.
         entityData.set(DECO, !tag.contains("Deco") || tag.getBoolean("Deco"));
         entityData.set(FROZEN, tag.getBoolean("Frozen"));
+        noDeco = tag.getBoolean("NoDeco");
+        decoOwner = tag.hasUUID("DecoOwner") ? tag.getUUID("DecoOwner") : null;
         if (tag.contains("BookType")) setBookType(tag.getInt("BookType"));
         entityData.set(SLOTTED, jukebox != null);
     }

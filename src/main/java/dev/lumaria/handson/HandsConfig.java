@@ -18,6 +18,8 @@ public final class HandsConfig {
     public static volatile boolean ownActions = true;
     /** How long an object lying in the world lasts before it despawns, in ticks (a dropped item is 6000, five minutes); 0 = never. */
     public static volatile int despawnTicks = 6000;
+    /** How many objects one player may keep as decoration (and frozen) at a time. */
+    public static volatile int maxDecoPerPlayer = 24;
     /** Apply the Hands On controller layout once, by itself. */
     public static volatile boolean autoLayout = true;
     /** The version of the controller layout that has been applied (so it is not forced again). Delete the line to apply it again. */
@@ -47,6 +49,8 @@ public final class HandsConfig {
         layoutVersion = parse(properties.getProperty("layoutVersion"), 0);
         ownActions = Boolean.parseBoolean(properties.getProperty("ownActions", "true").trim());
         despawnTicks = Math.max(0, parse(properties.getProperty("despawnSeconds"), 300) * 20);
+        maxDecoPerPlayer = Math.max(0, parse(properties.getProperty("maxDecoPerPlayer"), 24));
+        properties.setProperty("maxDecoPerPlayer", Integer.toString(maxDecoPerPlayer));
         properties.setProperty("despawnSeconds", Integer.toString(despawnTicks / 20));
         properties.setProperty("ownActions", Boolean.toString(ownActions));
         properties.setProperty("fixedHandSlots", Boolean.toString(fixedHandSlots));
@@ -74,7 +78,7 @@ public final class HandsConfig {
     private static void write(Path file, Properties properties) {
         try (OutputStream out = Files.newOutputStream(file)) {
             properties.store(out, "Hands On. maxStat: the highest Speed or Strength a player may set, 1 to 10. profile: log how long Hands On takes."
-                + " despawnSeconds: how long an object lasts when not marked as decoration (0 = forever). fixedHandSlots: hands stay on the end hotbar slots. autoLayout: apply the controller layout once. layoutVersion: the layout version applied.");
+                + " despawnSeconds: how long an object lasts when not marked as decoration (0 = forever). maxDecoPerPlayer: how many decorations one player may keep. fixedHandSlots: hands stay on the end hotbar slots. autoLayout: apply the controller layout once. layoutVersion: the layout version applied.");
         } catch (IOException e) {
             // A read-only config folder is not worth stopping the game for.
         }

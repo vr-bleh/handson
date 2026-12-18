@@ -65,6 +65,7 @@ final class HandsOnControls {
         }
         keepHandsOnTheirSlots(player);
         Radial.tick(player);
+        PauseButton.tick();
     }
 
     private static void keepHandsOnTheirSlots(LocalPlayer player) {

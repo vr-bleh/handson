@@ -1701,6 +1701,39 @@ public class PlacingTests {
         });
     }
 
+    @GameTest(template = "empty")
+    public static void decorationHasLimitsSoItCannotOutlastADeath(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        // Loot from a death cannot be kept.
+        PlacedItem loot = spawn(helper);
+        loot.setItem(new ItemStack(Items.IRON_SWORD));
+        loot.setNoDeco(true);
+        new dev.lumaria.handson.Choice(loot.getId(), dev.lumaria.handson.Choice.TOGGLE_DECO).apply(player);
+        helper.assertTrue(!loot.isDeco(), "loot from a death was kept");
+        new dev.lumaria.handson.Choice(loot.getId(), dev.lumaria.handson.Choice.FREEZE).apply(player);
+        helper.assertTrue(!loot.isFrozen(), "loot from a death was frozen");
+        // A valuable cannot be kept.
+        PlacedItem totem = spawn(helper);
+        totem.setItem(new ItemStack(Items.TOTEM_OF_UNDYING));
+        new dev.lumaria.handson.Choice(totem.getId(), dev.lumaria.handson.Choice.TOGGLE_DECO).apply(player);
+        helper.assertTrue(!totem.isDeco(), "a totem was kept");
+        // Only so many.
+        int before = dev.lumaria.handson.HandsConfig.maxDecoPerPlayer;
+        dev.lumaria.handson.HandsConfig.maxDecoPerPlayer = 2;
+        try {
+            for (int i = 0; i < 3; i++) {
+                PlacedItem stick = spawn(helper);
+                stick.setItem(new ItemStack(Items.STICK));
+                stick.setPos(stick.getX() + 0.3 * i, stick.getY(), stick.getZ());
+                new dev.lumaria.handson.Choice(stick.getId(), dev.lumaria.handson.Choice.TOGGLE_DECO).apply(player);
+                helper.assertTrue(stick.isDeco() == (i < 2), "stick " + i + (stick.isDeco() ? " was kept past the limit" : " was refused under the limit"));
+            }
+        } finally {
+            dev.lumaria.handson.HandsConfig.maxDecoPerPlayer = before;
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aBookRestingInARecessCountsTowardsTheShelfSignal(GameTestHelper helper) {
         BlockPos at = shelfNear(helper);

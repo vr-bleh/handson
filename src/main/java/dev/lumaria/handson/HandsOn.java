@@ -53,6 +53,10 @@ public class HandsOn {
             || stack.getItem() instanceof net.minecraft.world.item.ProjectileWeaponItem;
     }
 
+    /** Items that may not be kept as decoration (so a valuable cannot be made to outlast a death). */
+    public static final TagKey<Item> NO_DECO =
+        TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(MODID, "no_deco"));
+
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, MODID);
 
     public static final DeferredRegister.DataComponents COMPONENTS =
@@ -109,7 +113,11 @@ public class HandsOn {
         }
 
         event.setCanceled(true);
-        place(player, stack, spot);
+        // What falls from a dying player is ordinary loot: it despawns, and cannot be kept as decoration.
+        boolean dying = player.isDeadOrDying();
+        place(player, stack, spot, placed -> {
+            if (dying) placed.setNoDeco(true);
+        });
     }
 
     /** The spot the player is looking at, for players without tracked hands. */
