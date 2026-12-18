@@ -18,7 +18,7 @@ final class PauseInInventory {
         var screen = event.getScreen();
         if (!(screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen)) return;
         // Next to EMI's two buttons in the bottom left corner.
-        Button button = new Button(40, screen.height - 21, 20, 20, Component.empty(),
+        Button button = new Button(44, screen.height - 23, 20, 20, Component.empty(),
             pressed -> Minecraft.getInstance().setScreen(new PauseScreen(true)), supplier -> Component.literal("Game menu")) {
             @Override
             protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
