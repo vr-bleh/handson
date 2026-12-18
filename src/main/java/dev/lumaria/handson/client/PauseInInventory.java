@@ -16,7 +16,7 @@ final class PauseInInventory {
     static void add(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof InventoryScreen || event.getScreen() instanceof CreativeModeInventoryScreen)) return;
         var screen = (AbstractContainerScreen<?>) event.getScreen();
-        Button button = Button.builder(Component.literal("II"), pressed -> Minecraft.getInstance().pauseGame(false))
+        Button button = Button.builder(Component.literal("II"), pressed -> Minecraft.getInstance().setScreen(new net.minecraft.client.gui.screens.PauseScreen(true)))
             .bounds(screen.getGuiLeft() + screen.getXSize() + 6, screen.getGuiTop() + 4, 20, 20)
             .tooltip(Tooltip.create(Component.literal("Game menu")))
             .build();
