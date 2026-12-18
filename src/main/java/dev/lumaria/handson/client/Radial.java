@@ -219,8 +219,8 @@ final class Radial {
         RenderType type = RenderType.text(PICTURE[lit]);
         Radial.quad(buffers.getBuffer(type), pose, centre.subtract(camera), ACROSS, UP, NORMAL, PICTURE_SIZE / 2f * PIXEL, 255, 255, 255, 255, light);
         buffers.endBatch(type);
-        // Items are lit as they are in a menu, from the viewer's side, not from the sky, so a face turned down is not dark.
-        com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
+        // Items are lit evenly from the viewer's side, with no light and shade across them, so no face is dark.
+        com.mojang.blaze3d.platform.Lighting.setupForFlatItems();
         for (int index = 0; index < 9; index++) {
             int slot = SLOT_OF[index];
             if (slot < 0) continue;
