@@ -1,25 +1,35 @@
 package dev.lumaria.handson.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.client.gui.components.Tooltip;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
-/** The game menu (pause) as a button on the inventory screen, beside its other buttons, so it does not need a controller button. */
+/** The game menu (pause) as a button at the bottom left of the inventory screen, beside EMI's, so it needs no controller button. */
 final class PauseInInventory {
     private PauseInInventory() {}
 
     static void add(ScreenEvent.Init.Post event) {
-        if (!(event.getScreen() instanceof InventoryScreen || event.getScreen() instanceof CreativeModeInventoryScreen)) return;
-        var screen = (AbstractContainerScreen<?>) event.getScreen();
-        Button button = Button.builder(Component.literal("II"), pressed -> Minecraft.getInstance().setScreen(new net.minecraft.client.gui.screens.PauseScreen(true)))
-            .bounds(screen.getGuiLeft() + screen.getXSize() + 6, screen.getGuiTop() + 4, 20, 20)
-            .tooltip(Tooltip.create(Component.literal("Game menu")))
-            .build();
+        var screen = event.getScreen();
+        if (!(screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen)) return;
+        // Next to EMI's two buttons in the bottom left corner.
+        Button button = new Button(48, screen.height - 24, 20, 20, Component.literal("Game menu"),
+            pressed -> Minecraft.getInstance().setScreen(new PauseScreen(true)), supplier -> supplier.get()) {
+            @Override
+            protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+                super.renderWidget(graphics, mouseX, mouseY, partialTick);
+                // A pause symbol: two bars.
+                int colour = isHoveredOrFocused() ? 0xFFFFFFA0 : 0xFFE0E0E0;
+                graphics.fill(getX() + 6, getY() + 5, getX() + 9, getY() + 15, colour);
+                graphics.fill(getX() + 11, getY() + 5, getX() + 14, getY() + 15, colour);
+            }
+        };
+        button.setTooltip(Tooltip.create(Component.literal("Game menu")));
         event.addListener(button);
     }
 }
