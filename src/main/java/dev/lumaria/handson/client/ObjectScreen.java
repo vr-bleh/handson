@@ -22,16 +22,21 @@ public final class ObjectScreen extends Screen {
         int x = width / 2 - 100;
         int y = height / 2 - 30;
         Component deco = Component.literal(object.isDeco() ? "Decoration: ON (stays forever)" : "Decoration: OFF (despawns like a drop)");
+        Component freeze = Component.literal(object.isFrozen() ? "Frozen: ON (click to let it go)" : "Freeze it where it is");
         addRenderableWidget(Button.builder(deco, button -> {
             PacketDistributor.sendToServer(new Choice(object.getId(), Choice.TOGGLE_DECO));
             onClose();
         }).bounds(x, y, 200, 20).build());
+        addRenderableWidget(Button.builder(freeze, button -> {
+            PacketDistributor.sendToServer(new Choice(object.getId(), Choice.FREEZE));
+            onClose();
+        }).bounds(x, y + 26, 200, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Pick up"), button -> {
             PacketDistributor.sendToServer(new Choice(object.getId(), Choice.PICK_UP));
             onClose();
-        }).bounds(x, y + 26, 200, 20).build());
+        }).bounds(x, y + 52, 200, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
-            .bounds(x, y + 52, 200, 20).build());
+            .bounds(x, y + 78, 200, 20).build());
     }
 
     @Override

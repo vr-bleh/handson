@@ -99,9 +99,11 @@ final class HandsOnControls {
         VRActionSet game = sets.getComponent("game");
         if (game == null || game.getAction("jump") == null) return false;
         bind(game, "movement", OculusTouchProfile.VEC2_THUMBSTICK_LEFT, OculusTouchProfile.VEC2_THUMBSTICK_RIGHT);
-        bind(game, "rotate", NONE, NONE);
+        // Left and right on the right stick turn; its click, up and down are free (the click is the radial hotbar).
+        bind(game, "rotate", OculusTouchProfile.VEC2_THUMBSTICK_RIGHT, OculusTouchProfile.VEC2_THUMBSTICK_LEFT);
         bind(game, "jump", OculusTouchProfile.BUTTON_A, OculusTouchProfile.BUTTON_X);
-        bind(game, "shift", OculusTouchProfile.BUTTON_X, OculusTouchProfile.BUTTON_A);
+        // Crouch is a push down on the left stick; X is free.
+        bind(game, "shift", OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT);
         // How hard the left stick is pushed decides how fast you go, so there is no sprint button.
         bind(game, "sprint", NONE, NONE);
         bind(game, "mouse_right_main", OculusTouchProfile.BUTTON_B, OculusTouchProfile.BUTTON_Y);
@@ -113,8 +115,8 @@ final class HandsOnControls {
         bind(game, "mouse_scroll_main", NONE, NONE);
         bind(game, "mouse_scroll_offhand", NONE, NONE);
         bind(game, "screenshot", OculusTouchProfile.BUTTON_MENU, NONE);
-        // Pause is on the left stick click until it has a button of its own; the right stick is the radial hotbar.
-        bind(game, "menu", OculusTouchProfile.BUTTON_THUMBSTICK_LEFT, OculusTouchProfile.BUTTON_THUMBSTICK_RIGHT);
+        // Pause sits on X (otherwise free) until it has a button of its own.
+        bind(game, "menu", OculusTouchProfile.BUTTON_X, OculusTouchProfile.BUTTON_A);
         game.save();
         var options = Minecraft.getInstance().options;
         options.toggleSprint().set(false);

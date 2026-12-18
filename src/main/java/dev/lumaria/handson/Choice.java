@@ -14,6 +14,8 @@ public record Choice(int target, int what) implements CustomPacketPayload {
     public static final int TOGGLE_DECO = 0;
     /** Take it into the inventory. */
     public static final int PICK_UP = 1;
+    /** Freeze it where it is (it stays, in the air if need be), or let it go again. */
+    public static final int FREEZE = 2;
 
     public static final Type<Choice> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HandsOn.MODID, "choice"));
     public static final StreamCodec<ByteBuf, Choice> CODEC = StreamCodec.composite(
@@ -39,5 +41,6 @@ public record Choice(int target, int what) implements CustomPacketPayload {
         }
         if (what == TOGGLE_DECO) object.setDeco(!object.isDeco());
         else if (what == PICK_UP) object.pickUp(player);
+        else if (what == FREEZE) object.setFrozen(!object.isFrozen());
     }
 }

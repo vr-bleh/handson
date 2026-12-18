@@ -564,6 +564,16 @@ public abstract class PhysicsEntity extends Entity {
     }
 
     /** Whether it sits in such a thing now: others bump into it, but it does not move. */
+    /** Frozen in the air where it is: not simulated, an obstacle to others. */
+    public boolean isFrozen() {
+        return false;
+    }
+
+    /** Server: forget what has touched it (a frozen one is not simulated, so nothing else clears this). */
+    protected void forgetTouches() {
+        touches.clear();
+    }
+
     public boolean isFixture() {
         return false;
     }
@@ -800,8 +810,8 @@ public abstract class PhysicsEntity extends Entity {
     DiscBody loadAsNeighbour() {
         boolean theirs = holder != null || owner != null;
         DiscBody loaded = load(holder != null ? carried : getDeltaMovement());
-        // Held, or simulated by someone else: it can be bumped into but does not give way.
-        loaded.fixed = isFixture()
+        // Held, or simulated by someone else, or frozen in place: it can be bumped into but does not give way.
+        loaded.fixed = isFixture() || isFrozen()
             || (level().isClientSide ? isHeld() || (flight == null && entityData.get(OWNER) != -1) : theirs);
         return loaded;
     }

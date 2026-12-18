@@ -54,6 +54,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     /** Marked as decoration: it stays for good, where it is. */
     private static final EntityDataAccessor<Boolean> DECO =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
+    /** Frozen where it is: it does not move or fall, and stays for good. */
+    private static final EntityDataAccessor<Boolean> FROZEN =
+        SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> GUIDED =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
     /** Marks a jukebox whose record was pushed in by hand, so it comes back up by itself. */
@@ -141,6 +144,31 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         return entityData.get(DECO);
     }
 
+    @Override
+    public boolean isFrozen() {
+        return entityData.get(FROZEN);
+    }
+
+    /** Freeze it where it is (it is then decoration too), or let it fall and move again. */
+    public void setFrozen(boolean frozen) {
+        entityData.set(FROZEN, frozen);
+        if (frozen) {
+            setDeltaMovement(Vec3.ZERO);
+            entityData.set(DECO, true);
+            playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 0.6f, 1.2f);
+        } else {
+            wake();
+        }
+        life = 0;
+    }
+
+    /** Taking hold of a frozen one frees it. */
+    @Override
+    public void hold(ServerPlayer player, InteractionHand hand, HeldGrip grip) {
+        entityData.set(FROZEN, false);
+        super.hold(player, hand, grip);
+    }
+
     public void setDeco(boolean deco) {
         entityData.set(DECO, deco);
         life = 0;
@@ -219,6 +247,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         builder.define(VISOR_GRIP, false);
         builder.define(BOOK_TYPE, -1);
         builder.define(DECO, false);
+        builder.define(FROZEN, false);
         builder.define(HAND_FROM, 0f);
         builder.define(DISC_FROM, 0f);
     }
@@ -233,6 +262,13 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         if (!level().isClientSide && jukebox != null && entityData.get(SLOTTED)) {
             baseTick();
             sitInSlot();
+            return;
+        }
+        if (!level().isClientSide && isFrozen() && !isHeld()) {
+            // Frozen: it stays where it is, whatever bumps it.
+            baseTick();
+            setDeltaMovement(Vec3.ZERO);
+            forgetTouches();
             return;
         }
         super.tick();
@@ -577,6 +613,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         if (!getItem().isEmpty()) tag.put("Item", getItem().save(registryAccess()));
         if (entityData.get(VISOR_SIZE) > 0) tag.putFloat("VisorSize", entityData.get(VISOR_SIZE));
         tag.putBoolean("Deco", isDeco());
+        tag.putBoolean("Frozen", isFrozen());
         if (entityData.get(BOOK_TYPE) >= 0) tag.putInt("BookType", entityData.get(BOOK_TYPE));
     }
 
@@ -589,6 +626,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         setVisorSize(tag.getFloat("VisorSize"));
         // One placed before objects could despawn is kept, so nobody loses what they put down.
         entityData.set(DECO, !tag.contains("Deco") || tag.getBoolean("Deco"));
+        entityData.set(FROZEN, tag.getBoolean("Frozen"));
         if (tag.contains("BookType")) setBookType(tag.getInt("BookType"));
         entityData.set(SLOTTED, jukebox != null);
     }

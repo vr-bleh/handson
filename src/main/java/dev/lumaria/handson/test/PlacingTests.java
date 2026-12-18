@@ -1677,6 +1677,30 @@ public class PlacingTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void aFrozenObjectStaysWhereItIsAndGrabbingItFreesIt(GameTestHelper helper) {
+        ServerPlayer player = player(helper, false);
+        PlacedItem frozen = spawn(helper);
+        frozen.setItem(new ItemStack(Items.STICK));
+        frozen.setPos(frozen.getX(), frozen.getY() + 1.5, frozen.getZ());
+        new dev.lumaria.handson.Choice(frozen.getId(), dev.lumaria.handson.Choice.FREEZE).apply(player);
+        helper.assertTrue(frozen.isFrozen() && frozen.isDeco(), "freezing did not freeze it, and keep it");
+        double y = frozen.getY();
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(Math.abs(frozen.getY() - y) < 1e-6, "a frozen object fell");
+            // A hand bumping it does not move it either.
+            frozen.touch(new DiscBody.Ball(new Vector3d(frozen.getX() - 0.1, frozen.getY(), frozen.getZ()), 0.06, new Vector3d(0.3, 0, 0)));
+        });
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(Math.abs(frozen.getY() - y) < 1e-6 && Math.abs(frozen.getX() - frozen.xo) < 1e-3, "a frozen object was knocked");
+            Vec3 hand = Hands.position(player, InteractionHand.MAIN_HAND);
+            frozen.setPos(hand.x, hand.y, hand.z);
+            new Grip(false, frozen.getId()).apply(player);
+            helper.assertTrue(!frozen.isFrozen() && frozen.isHeldBy(player, InteractionHand.MAIN_HAND), "grabbing did not free it");
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aBookRestingInARecessCountsTowardsTheShelfSignal(GameTestHelper helper) {
         BlockPos at = shelfNear(helper);
