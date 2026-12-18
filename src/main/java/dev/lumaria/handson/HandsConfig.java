@@ -16,6 +16,8 @@ public final class HandsConfig {
     public static volatile boolean fixedHandSlots = true;
     /** Register Hands On's own controller actions (the inventory button). Turn off if controls misbehave. */
     public static volatile boolean ownActions = true;
+    /** How long an object lying in the world lasts before it despawns, in ticks (a dropped item is 6000, five minutes); 0 = never. */
+    public static volatile int despawnTicks = 6000;
     /** Apply the Hands On controller layout once, by itself. */
     public static volatile boolean autoLayout = true;
     /** The version of the controller layout that has been applied (so it is not forced again). Delete the line to apply it again. */
@@ -44,6 +46,8 @@ public final class HandsConfig {
         autoLayout = Boolean.parseBoolean(properties.getProperty("autoLayout", "true").trim());
         layoutVersion = parse(properties.getProperty("layoutVersion"), 0);
         ownActions = Boolean.parseBoolean(properties.getProperty("ownActions", "true").trim());
+        despawnTicks = Math.max(0, parse(properties.getProperty("despawnSeconds"), 300) * 20);
+        properties.setProperty("despawnSeconds", Integer.toString(despawnTicks / 20));
         properties.setProperty("ownActions", Boolean.toString(ownActions));
         properties.setProperty("fixedHandSlots", Boolean.toString(fixedHandSlots));
         properties.setProperty("autoLayout", Boolean.toString(autoLayout));
@@ -70,7 +74,7 @@ public final class HandsConfig {
     private static void write(Path file, Properties properties) {
         try (OutputStream out = Files.newOutputStream(file)) {
             properties.store(out, "Hands On. maxStat: the highest Speed or Strength a player may set, 1 to 10. profile: log how long Hands On takes."
-                + " fixedHandSlots: hands stay on the end hotbar slots. autoLayout: apply the controller layout once. layoutVersion: the layout version applied.");
+                + " despawnSeconds: how long an object lasts when not marked as decoration (0 = forever). fixedHandSlots: hands stay on the end hotbar slots. autoLayout: apply the controller layout once. layoutVersion: the layout version applied.");
         } catch (IOException e) {
             // A read-only config folder is not worth stopping the game for.
         }

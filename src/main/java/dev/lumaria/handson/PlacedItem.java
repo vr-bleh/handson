@@ -33,7 +33,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
-/** An item lying in the world. It never despawns and nobody picks it up by walking over it. */
+/**
+ * An item lying in the world. Nobody picks it up by walking over it, and it despawns like a dropped item (5 minutes by default)
+ * unless it is marked as decoration.
+ */
 public class PlacedItem extends PhysicsEntity implements Grabbable {
     private static final EntityDataAccessor<ItemStack> ITEM =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.ITEM_STACK);
@@ -48,6 +51,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
     /** Which of the six shelf books (their height and bands) this is, for a book; -1 until it has been put in or out of a slot. */
     private static final EntityDataAccessor<Integer> BOOK_TYPE =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.INT);
+    /** Marked as decoration: it stays for good, where it is. */
+    private static final EntityDataAccessor<Boolean> DECO =
+        SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> GUIDED =
         SynchedEntityData.defineId(PlacedItem.class, EntityDataSerializers.BOOLEAN);
     /** Marks a jukebox whose record was pushed in by hand, so it comes back up by itself. */
@@ -130,6 +136,31 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         entityData.set(BOOK_TYPE, Math.floorMod(type, 6));
     }
 
+    /** Marked as decoration, so it never despawns. */
+    public boolean isDeco() {
+        return entityData.get(DECO);
+    }
+
+    public void setDeco(boolean deco) {
+        entityData.set(DECO, deco);
+        life = 0;
+        if (deco) playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.6f, 1.4f);
+    }
+
+    /** Server: ticks since it was last held, for the despawn. */
+    private int life;
+    /** For tests: its own limit instead of the configured one. */
+    private int lifeLimit = -1;
+
+    public void setLifeLimit(int ticks) {
+        lifeLimit = ticks;
+    }
+
+    /** Server: take it into a player's inventory (the menu's choice). */
+    public void pickUp(ServerPlayer player) {
+        take(player, InteractionHand.MAIN_HAND);
+    }
+
     /** Server: the chiseled bookshelf this book is resting in, so that its redstone signal can follow. */
     private BlockPos shelvedIn;
 
@@ -187,6 +218,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         builder.define(VISOR_SIZE, 0f);
         builder.define(VISOR_GRIP, false);
         builder.define(BOOK_TYPE, -1);
+        builder.define(DECO, false);
         builder.define(HAND_FROM, 0f);
         builder.define(DISC_FROM, 0f);
     }
@@ -204,7 +236,13 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
             return;
         }
         super.tick();
-        if (!level().isClientSide) trackShelf();
+        if (!level().isClientSide) {
+            trackShelf();
+            // Like a dropped item it goes after a while, unless it is decoration, held, or in a slot.
+            int limit = lifeLimit >= 0 ? lifeLimit : HandsConfig.despawnTicks;
+            if (isHeld() || isDeco() || isFixture() || limit == 0) life = 0;
+            else if (++life >= limit) discard();
+        }
     }
 
     @Override
@@ -500,8 +538,9 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
-        if (isHeld()) return InteractionResult.PASS;
-        if (!level().isClientSide) take(player, hand);
+        if (isHeld() || isFixture() || !player.getItemInHand(hand).isEmpty()) return InteractionResult.PASS;
+        // Use with an empty hand: its menu (decoration, or take it).
+        if (level().isClientSide) dev.lumaria.handson.Menus.open.accept(this);
         return InteractionResult.sidedSuccess(level().isClientSide);
     }
 
@@ -537,6 +576,7 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         }
         if (!getItem().isEmpty()) tag.put("Item", getItem().save(registryAccess()));
         if (entityData.get(VISOR_SIZE) > 0) tag.putFloat("VisorSize", entityData.get(VISOR_SIZE));
+        tag.putBoolean("Deco", isDeco());
         if (entityData.get(BOOK_TYPE) >= 0) tag.putInt("BookType", entityData.get(BOOK_TYPE));
     }
 
@@ -547,6 +587,8 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
         jukebox = NbtUtils.readBlockPos(tag, "Jukebox").orElse(null);
         height = tag.getDouble("Height");
         setVisorSize(tag.getFloat("VisorSize"));
+        // One placed before objects could despawn is kept, so nobody loses what they put down.
+        entityData.set(DECO, !tag.contains("Deco") || tag.getBoolean("Deco"));
         if (tag.contains("BookType")) setBookType(tag.getInt("BookType"));
         entityData.set(SLOTTED, jukebox != null);
     }

@@ -112,16 +112,6 @@ public class PlacingTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 6200)
-    public static void doesNotDespawn(GameTestHelper helper) {
-        PlacedItem placed = spawn(helper);
-        // Ordinary drops vanish after 6000 ticks.
-        helper.runAtTickTime(6100, () -> {
-            helper.assertTrue(!placed.isRemoved(), "it despawned");
-            helper.succeed();
-        });
-    }
-
     @GameTest(template = "empty")
     public static void savesAndGivesBack(GameTestHelper helper) {
         ServerPlayer player = player(helper, false);
@@ -131,8 +121,9 @@ public class PlacingTests {
         placed.setItem(ItemStack.EMPTY);
         placed.load(saved);
         helper.assertTrue(placed.getItem().is(Items.MUSIC_DISC_CAT), "item lost in saving");
-        placed.interact(player, InteractionHand.MAIN_HAND);
-        placed.interact(player, InteractionHand.MAIN_HAND);
+        // Its menu's "pick up" (asked twice: the second finds nothing).
+        new dev.lumaria.handson.Choice(placed.getId(), dev.lumaria.handson.Choice.PICK_UP).apply(player);
+        new dev.lumaria.handson.Choice(placed.getId(), dev.lumaria.handson.Choice.PICK_UP).apply(player);
         helper.assertTrue(player.getMainHandItem().is(Items.MUSIC_DISC_CAT), "not in hand");
         helper.assertTrue(player.getInventory().countItem(Items.MUSIC_DISC_CAT) == 1, "duplicated");
         helper.assertTrue(placed.isRemoved(), "still in the world");
@@ -1648,6 +1639,42 @@ public class PlacingTests {
         } finally {
             PhysicsEntity.MIRROR_TEST_PLAYERS.clear();
         }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void anObjectDespawnsLikeADropUnlessItIsDecoration(GameTestHelper helper) {
+        PlacedItem plain = spawn(helper), deco = spawn(helper);
+        plain.setLifeLimit(30);
+        deco.setLifeLimit(30);
+        plain.setItem(new ItemStack(Items.STICK));
+        deco.setItem(new ItemStack(Items.STICK));
+        plain.setPos(plain.getX() - 0.5, plain.getY(), plain.getZ());
+        deco.setDeco(true);
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(plain.isRemoved(), "an ordinary object did not despawn");
+            helper.assertTrue(!deco.isRemoved(), "a decoration despawned");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void anObjectFromBeforeDespawnWasAddedIsKeptAndTheMenuChoicesWork(GameTestHelper helper) {
+        PlacedItem old = spawn(helper);
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        tag.put("Item", new ItemStack(Items.STICK).save(helper.getLevel().registryAccess()));
+        old.load(tag);
+        helper.assertTrue(old.isDeco(), "an object saved before despawning existed is not kept");
+        ServerPlayer player = player(helper, false);
+        PlacedItem mine = spawn(helper);
+        mine.setItem(new ItemStack(Items.STICK));
+        helper.assertTrue(!mine.isDeco(), "a new object starts as decoration");
+        new dev.lumaria.handson.Choice(mine.getId(), dev.lumaria.handson.Choice.TOGGLE_DECO).apply(player);
+        helper.assertTrue(mine.isDeco(), "the menu did not mark it as decoration");
+        new dev.lumaria.handson.Choice(mine.getId(), dev.lumaria.handson.Choice.TOGGLE_DECO).apply(player);
+        helper.assertTrue(!mine.isDeco(), "the menu did not clear it");
+        new dev.lumaria.handson.Choice(mine.getId(), dev.lumaria.handson.Choice.PICK_UP).apply(player);
+        helper.assertTrue(mine.isRemoved() && player.getInventory().contains(new ItemStack(Items.STICK)), "the menu did not pick it up");
+        helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)

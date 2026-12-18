@@ -89,6 +89,7 @@ public class HandsOn {
         modBus.addListener(Grip::register);
         modBus.addListener(Flight::register);
         modBus.addListener(Hold::register);
+        modBus.addListener(Choice::register);
         Hold.registerEvents();
         PhysicsWorld.register();
         Eject.register();
