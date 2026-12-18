@@ -87,6 +87,10 @@ final class Radial {
         centre = hand.add(pointing.scale(0.2));
         Vec3 toHead = head.subtract(centre).normalize();
         Vec3 facing = pointing.reverse();
+        // It may lean up (hand pointing down) but never down (hand pointing up): then it stands upright, which is easy to reach.
+        if (facing.y < 0) facing = new Vec3(facing.x, 0, facing.z);
+        if (facing.lengthSqr() < 0.01) facing = toHead;
+        facing = facing.normalize();
         if (facing.dot(toHead) < 0.2) facing = toHead;
         NORMAL.set((float) facing.x, (float) facing.y, (float) facing.z).normalize();
         ACROSS.set(0, 1, 0).cross(NORMAL);
@@ -170,9 +174,12 @@ final class Radial {
         int light = LightTexture.pack(15, 15);
         // Visor's picture, with the place a hand is in lit (the main hand's, else the off hand's).
         int lit = placeOf(hoverMain >= 0 ? hoverMain : hoverOff);
-        RenderType type = RenderType.entityTranslucent(PICTURE[lit]);
+        // A type with no shading from the way it faces, so it is never dark however it is turned.
+        RenderType type = RenderType.text(PICTURE[lit]);
         quad(buffers.getBuffer(type), pose, centre.subtract(camera), PICTURE_SIZE / 2f * PIXEL, 255, 255, 255, 255, light);
         buffers.endBatch(type);
+        // Items are lit as they are in a menu, from the viewer's side, not from the sky, so a face turned down is not dark.
+        com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
         for (int index = 0; index < 9; index++) {
             int slot = SLOT_OF[index];
             if (slot < 0) continue;
@@ -190,6 +197,9 @@ final class Radial {
             pose.popPose();
         }
         buffers.endBatch();
+        // Back to the world's lighting for whatever is drawn after.
+        if (game.level != null && game.level.effects().constantAmbientLight()) com.mojang.blaze3d.platform.Lighting.setupNetherLevel();
+        else com.mojang.blaze3d.platform.Lighting.setupLevel();
         // The name of the item a hand is over, under the grid as Visor puts it.
         if (SLOT_OF[lit] >= 0) {
             ItemStack stack = player.getInventory().getItem(SLOT_OF[lit]);
@@ -220,8 +230,7 @@ final class Radial {
             float x = (float) at.x + (ACROSS.x * c[0] + UP.x * c[1]) * half;
             float y = (float) at.y + (ACROSS.y * c[0] + UP.y * c[1]) * half;
             float z = (float) at.z + (ACROSS.z * c[0] + UP.z * c[1]) * half;
-            buffer.addVertex(last, x, y, z).setColor(r, g, b, a).setUv(c[2], c[3]).setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(light).setNormal(last, NORMAL.x, NORMAL.y, NORMAL.z);
+            buffer.addVertex(last, x, y, z).setColor(r, g, b, a).setUv(c[2], c[3]).setLight(light);
         }
     }
 }
