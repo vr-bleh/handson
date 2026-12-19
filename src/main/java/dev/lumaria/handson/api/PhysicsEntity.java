@@ -688,6 +688,7 @@ public abstract class PhysicsEntity extends Entity {
         stillTicks = 0;
         restAnchor = null;
         anchoredTicks = 0;
+        rockingTicks = 0;
         if (!level().isClientSide) {
             entityData.set(RESTING, false);
             // Whatever rested on it has lost its support.
@@ -864,8 +865,14 @@ public abstract class PhysicsEntity extends Entity {
         } else {
             anchoredTicks++;
         }
-        if (stillTicks >= SETTLE_TICKS || anchoredTicks >= 40) fallAsleep();
+        // Last resort, for one that keeps rocking or creeping (in a heap, wedged against a wall): ten seconds of nothing more than that and it stops.
+        if (free && moved.velocity.length() < 0.05 && moved.spin.length() < 0.3) rockingTicks++;
+        else rockingTicks = 0;
+        if (stillTicks >= SETTLE_TICKS || anchoredTicks >= 40 || rockingTicks >= 200) fallAsleep();
     }
+
+    /** Server: how long it has done nothing more than rock or creep. */
+    private int rockingTicks;
 
     /** Server: where it has been since, give or take a centimetre, and for how many ticks. */
     private Vec3 restAnchor;
