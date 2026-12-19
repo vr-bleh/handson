@@ -65,6 +65,18 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
+        // A test game in VR on Meta's XR Simulator instead of a headset (only this game uses it; the computer's VR runtime
+        // stays as it is). Run with: ./gradlew runVrSim -PwithVisor (Visor in libs/, the simulator installed).
+        vrSim {
+            client()
+            gameDirectory = project.file('run-vrsim')
+            // Visor's Vulkan mode lists the graphics card's Vulkan extensions on LWJGL's small stack, which overflows on
+            // some cards ("Out of stack space"): a bigger stack.
+            systemProperty 'org.lwjgl.system.stackSize', '2048'
+            environment.put('XR_RUNTIME_JSON', project.findProperty('xrRuntimeJson') ?: 'C:/Program Files/MetaXRSimulator/v207.1/meta_openxr_simulator.json')
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
         // This run config launches GameTestServer and runs all registered gametests, then exits.
         // By default, the server will crash when no gametests are provided.
         // The gametest system is also enabled by default for other run configs under the /test command.
@@ -119,6 +131,9 @@ configurations {
 dependencies {
     // Visor is optional at run time; put its jar in libs/ to build.
     compileOnly fileTree(dir: "libs", include: "Visor-*.jar")
+
+    // Visor in the game itself, only when asked for (-PwithVisor): for the VR test game, not the game tests.
+    if (project.hasProperty('withVisor')) localRuntime fileTree(dir: "libs", include: "Visor-*.jar")
 
     // Plain unit tests of the client's decision-making (client/logic), which needs neither Minecraft nor Visor.
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
