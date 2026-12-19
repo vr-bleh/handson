@@ -100,9 +100,11 @@ public final class PhysicsWorld {
             Move move = moves.get(thing);
             if (move != null) {
                 thing.store(body, move.pulled(), move.touched(), bodies.values());
-            } else if (!body.fixed && (body.bumped || body.velocity.length() > 0.02)) {
+            } else if (!body.fixed && (body.velocity.length() > 0.03 || body.spin.length() > 0.15)) {
+                // Knocked: it wakes. Only brushed (a neighbour resting on it, or settling against it) it stays asleep;
+                // waking on every touch kept whole piles awake for good, each one waking the next.
                 thing.wake();
-                thing.store(body, false, true, bodies.values());
+                thing.store(body, false, false, bodies.values());
             }
         });
     }
