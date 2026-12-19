@@ -476,13 +476,40 @@ public class PlacedItem extends PhysicsEntity implements Grabbable {
 
     @Override
     public void stow(ServerPlayer player) {
-        if (player.getInventory().add(getItem().copy())) {
+        // The real item leaves the hand first: put away while it was still there, a stackable item merged into that very
+        // stack, which was then emptied with the hand, and both were lost.
+        int hand = mirrorSlotIndex();
+        dropMirror();
+        ItemStack rest = getItem().copy();
+        // Not back into the hand it was just in (that slot is empty now): put away means out of the hand.
+        putAwayAvoiding(player.getInventory(), rest, hand);
+        if (rest.isEmpty()) {
             playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1f);
-            dropMirror();
             discard();
         } else {
+            // No room (for all of it): what did not fit stays an object, let go of where it is.
+            setItem(rest);
             release();
         }
+    }
+
+    /** Into the main inventory, onto matching stacks first, then into empty slots; never into slot {@code avoid}. */
+    private static void putAwayAvoiding(net.minecraft.world.entity.player.Inventory inventory, ItemStack rest, int avoid) {
+        for (int i = 0; i < 36 && !rest.isEmpty(); i++) {
+            ItemStack there = inventory.getItem(i);
+            if (i == avoid || there.isEmpty() || !ItemStack.isSameItemSameComponents(there, rest)) continue;
+            int move = Math.min(rest.getCount(), Math.min(there.getMaxStackSize(), inventory.getMaxStackSize(there)) - there.getCount());
+            if (move > 0) {
+                there.grow(move);
+                rest.shrink(move);
+            }
+        }
+        for (int i = 0; i < 36 && !rest.isEmpty(); i++) {
+            if (i == avoid || !inventory.getItem(i).isEmpty()) continue;
+            inventory.setItem(i, rest.copy());
+            rest.setCount(0);
+        }
+        inventory.setChanged();
     }
 
     @Override

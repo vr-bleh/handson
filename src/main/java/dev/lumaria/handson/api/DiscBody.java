@@ -148,8 +148,80 @@ public final class DiscBody {
         simulate(List.of(this), solids);
     }
 
-    /** Move several plates on by one tick, each pushing the others with its weight. */
+    /**
+     * Move several plates on by one tick, each pushing the others with its weight. They are first split into groups that
+     * cannot reach each other this tick, and each group is moved on its own: plates far apart are not compared with each
+     * other at every step, and a fast one somewhere does not make every other plate in the world take small steps too.
+     */
     public static void simulate(List<DiscBody> bodies, Solids solids) {
+        if (bodies.size() <= 2) {
+            simulateTogether(bodies, solids);
+            return;
+        }
+        for (DiscBody body : bodies) {
+            body.touching = false;
+            body.bumped = false;
+        }
+        int n = bodies.size();
+        double[] reach = new double[n];
+        for (int i = 0; i < n; i++) {
+            DiscBody body = bodies.get(i);
+            double r = body.velocity.length() + body.spin.length() * body.halfWidth + body.gravity;
+            for (Ball limb : body.limbs) r = Math.max(r, limb.velocity().length());
+            reach[i] = body.halfWidth + r;
+        }
+        // Which group each is in, found through a grid of one-block cells.
+        int[] group = new int[n];
+        for (int i = 0; i < n; i++) group[i] = i;
+        java.util.Map<Long, List<Integer>> cells = new java.util.HashMap<>();
+        for (int i = 0; i < n; i++) {
+            Vector3d p = bodies.get(i).position;
+            long key = cellKey((int) Math.floor(p.x), (int) Math.floor(p.y), (int) Math.floor(p.z));
+            cells.computeIfAbsent(key, k -> new ArrayList<>()).add(i);
+        }
+        for (int i = 0; i < n; i++) {
+            Vector3d p = bodies.get(i).position;
+            int cx = (int) Math.floor(p.x), cy = (int) Math.floor(p.y), cz = (int) Math.floor(p.z);
+            int span = (int) Math.ceil(reach[i] * 2 + 0.1);
+            for (int dx = -span; dx <= span; dx++) for (int dy = -span; dy <= span; dy++) for (int dz = -span; dz <= span; dz++) {
+                List<Integer> there = cells.get(cellKey(cx + dx, cy + dy, cz + dz));
+                if (there == null) continue;
+                for (int j : there) {
+                    if (j <= i) continue;
+                    double limit = reach[i] + reach[j] + SKIN + 0.05;
+                    if (p.distanceSquared(bodies.get(j).position) <= limit * limit) join(group, i, j);
+                }
+            }
+        }
+        java.util.Map<Integer, List<DiscBody>> islands = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < n; i++) islands.computeIfAbsent(root(group, i), k -> new ArrayList<>()).add(bodies.get(i));
+        Profile.count("physics.islands", islands.size());
+        for (List<DiscBody> island : islands.values()) {
+            // A group of only held or otherwise fixed things has nothing to move.
+            boolean anyLoose = false;
+            for (DiscBody body : island) anyLoose |= !body.fixed;
+            if (anyLoose) simulateTogether(island, solids);
+        }
+    }
+
+    private static long cellKey(int x, int y, int z) {
+        return ((long) (x & 0x1FFFFF) << 42) | ((long) (y & 0x1FFFFF) << 21) | (z & 0x1FFFFF);
+    }
+
+    private static int root(int[] group, int i) {
+        while (group[i] != i) {
+            group[i] = group[group[i]];
+            i = group[i];
+        }
+        return i;
+    }
+
+    private static void join(int[] group, int a, int b) {
+        int ra = root(group, a), rb = root(group, b);
+        if (ra != rb) group[ra] = rb;
+    }
+
+    private static void simulateTogether(List<DiscBody> bodies, Solids solids) {
         double reach = 0;
         for (DiscBody body : bodies) {
             body.touching = false;
@@ -157,7 +229,8 @@ public final class DiscBody {
             reach = Math.max(reach, body.velocity.length() + body.spin.length() * body.halfWidth + body.gravity);
             for (Ball limb : body.limbs) reach = Math.max(reach, limb.velocity().length());
         }
-        int slices = (int) Math.max(8, Math.min(48, Math.ceil(reach / 0.015)));
+        // At least twelve steps a tick: with fewer, a disc stood on its rim slowly tipped over.
+        int slices = (int) Math.max(12, Math.min(48, Math.ceil(reach / 0.015)));
         double dt = 1.0 / slices;
         // A carried plate is given where it ends up: start it where it began the tick.
         for (DiscBody body : bodies) if (body.fixed) body.position.sub(body.velocity);
@@ -454,6 +527,25 @@ public final class DiscBody {
             }
         }
         Contact contact = new Contact();
+        if (best < 0 || bestScore >= 10) {
+            // No open face on the side it came from: a point pushed into the corner where a wall stands on the floor
+            // (the floor's top is under the wall, the wall's side is past the floor's end). Any single face then leads
+            // down through the floor or away through the wall, and taking one sank things into the floor by the corner.
+            // Out the way it came instead, or towards the middle of the body.
+            Vector3d back = new Vector3d(before).sub(point);
+            if (back.lengthSquared() < 1.0e-8 || solids.at(before.x, before.y, before.z) != null) back = new Vector3d(position).sub(point);
+            if (back.lengthSquared() > 1.0e-8) {
+                contact.normal = back.normalize();
+                double out = 0;
+                // How far along that way the point is still in something solid.
+                while (out < 0.1 && solids.at(point.x + contact.normal.x * out, point.y + contact.normal.y * out,
+                        point.z + contact.normal.z * out) != null) {
+                    out += 0.005;
+                }
+                contact.depth = Math.min(out, 0.1);
+                return contact;
+            }
+        }
         contact.normal = normals[Math.max(best, 0)];
         contact.depth = Math.min(depths[Math.max(best, 0)], 0.1);
         return contact;

@@ -217,6 +217,11 @@ public abstract class PhysicsEntity extends Entity {
     /** It is now this item (used up, damaged...): whatever the real one in the hand became. */
     protected void adoptItem(ItemStack stack) {}
 
+    /** The inventory slot the real item is in while this is held, or -1. */
+    protected int mirrorSlotIndex() {
+        return mirrorSlot;
+    }
+
     /** Whether the real item is in the hand slot while this is held. */
     public boolean isMirrored() {
         return mirrorSlot >= 0;
@@ -666,6 +671,12 @@ public abstract class PhysicsEntity extends Entity {
         return flight != null || isAirborne() || getDeltaMovement().lengthSqr() > 0.003;
     }
 
+    /** For tests and logs: why it is or is not at rest. */
+    public String restState() {
+        return String.format("still %d, moving %.4f, spin %.4f, airborne %s, held %s, owned %s, at (%.3f %.3f %.3f)", stillTicks,
+            getDeltaMovement().length(), body().spin.length(), isAirborne(), isHeld(), owner != null, getX(), getY(), getZ());
+    }
+
     /** Server: it has come to rest and has not moved since. */
     public boolean isAsleep() {
         return asleep;
@@ -675,6 +686,8 @@ public abstract class PhysicsEntity extends Entity {
         boolean was = asleep;
         asleep = false;
         stillTicks = 0;
+        restAnchor = null;
+        anchoredTicks = 0;
         if (!level().isClientSide) {
             entityData.set(RESTING, false);
             // Whatever rested on it has lost its support.
@@ -835,11 +848,28 @@ public abstract class PhysicsEntity extends Entity {
         setOnGround(moved.touching());
         entityData.set(AIRBORNE, !moved.touching());
 
-        boolean still = !pulled && !touched && moved.touching()
-            && moved.velocity.length() < 0.008 && moved.spin.length() < 0.04;
-        stillTicks = still ? stillTicks + 1 : 0;
-        if (stillTicks >= SETTLE_TICKS) fallAsleep();
+        boolean free = !pulled && !touched;
+        boolean still = free && moved.touching() && moved.velocity.length() < 0.008 && moved.spin.length() < 0.04;
+        // A small shiver (things leaning on each other in a heap) neither counts nor starts the count again; only real movement does.
+        // Only in a heap (something else under it): one on its own, rocking on its rim, is left to settle properly.
+        boolean heap = leaningOn(all, moved);
+        boolean shiver = heap && free && moved.velocity.length() < 0.025 && moved.spin.length() < 0.12;
+        if (still) stillTicks++;
+        else if (!shiver) stillTicks = 0;
+        // However it shivers, something that has stayed within a few centimetres of one place for two seconds is at rest.
+        Vec3 here = position();
+        if (!free || !heap || restAnchor == null || here.distanceToSqr(restAnchor) > 0.03 * 0.03 || moved.spin.length() > 0.25) {
+            restAnchor = here;
+            anchoredTicks = 0;
+        } else {
+            anchoredTicks++;
+        }
+        if (stillTicks >= SETTLE_TICKS || anchoredTicks >= 40) fallAsleep();
     }
+
+    /** Server: where it has been since, give or take a centimetre, and for how many ticks. */
+    private Vec3 restAnchor;
+    private int anchoredTicks;
 
     /** Whether something else is what holds it up. */
     private boolean leaningOn(Collection<DiscBody> near, DiscBody self) {
