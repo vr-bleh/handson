@@ -1,5 +1,8 @@
 package dev.lumaria.handson.client;
 
+import dev.lumaria.handson.client.logic.RadialGeometry;
+import dev.lumaria.handson.client.logic.TapLogic;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.lumaria.handson.Grip;
@@ -43,21 +46,28 @@ final class Radial {
             PICTURE[i] = ResourceLocation.fromNamespaceAndPath("visor", "textures/gui/overlays/hotbar/" + names[i] + ".png");
         }
     }
-    /** The picture is 98 pixels square; a slot is the middle of its cell. Where each place's middle is, in pixels. */
-    private static final int[][] CELL = {{49, 49}, {49, 13}, {85, 13}, {85, 49}, {85, 85}, {49, 85}, {13, 85}, {13, 49}, {13, 13}};
-    private static final int PICTURE_SIZE = 98;
+    /** The picture's size in pixels; where the places are is in RadialGeometry. */
+    private static final int PICTURE_SIZE = RadialGeometry.PICTURE_SIZE;
     /**
      * The inventory slot each place of the grid shows, or -1 for none. The centre is kept for quick actions. Places run
      * clockwise from the top: the seven middle hotbar slots, then (top left) the first slot of the inventory above the hotbar.
      * The hands' own slots, the first and last of the hotbar, are not shown.
      */
     private static final int[] SLOT_OF = {-1, 1, 2, 3, 4, 5, 6, 7, 9};
+    /** Which places of the grid can be reached into. */
+    private static final boolean[] USABLE = new boolean[9];
+    static {
+        for (int i = 0; i < 9; i++) USABLE[i] = SLOT_OF[i] >= 0;
+    }
+
+    static org.joml.Vector3d d(Vec3 v) {
+        return new org.joml.Vector3d(v.x, v.y, v.z);
+    }
+
     /** The hands: the left is the first slot, the right the last. */
     static final int LEFT_HAND = 0, RIGHT_HAND = 8;
     /** Metres to a pixel of the picture. */
-    private static final float PIXEL = 0.0034f;
-    /** How near a hand has to be to a slot to be in it. */
-    private static final double REACH = 0.065;
+    private static final float PIXEL = (float) RadialGeometry.PIXEL;
 
     private static final Grid RIGHT = new Grid(HandType.MAIN), LEFT = new Grid(HandType.OFFHAND);
 
@@ -114,41 +124,30 @@ final class Radial {
         Vec3 head = poses.getHmd().getPositionVec3();
         Vec3 hand = poses.getHand(owner).getPositionVec3().add(HandCollision.offset(owner));
         Vec3 pointing = poses.getHand(owner).getDirectionVec3();
-        if (pointing.lengthSqr() < 1.0e-4) pointing = hand.subtract(head);
-        pointing = pointing.normalize();
-        // Just beyond the right hand, along the way the hand points, and square to that angle (so tilting the hand tilts it),
-        // where it stays. If that would turn it away from you, it faces the head instead.
-        centre = hand.add(pointing.scale(0.2));
-        Vec3 toHead = head.subtract(centre).normalize();
-        Vec3 facing = pointing.reverse();
-        // It may lean up (hand pointing down) but never down (hand pointing up): then it stands upright, which is easy to reach.
-        if (facing.y < 0) facing = new Vec3(facing.x, 0, facing.z);
-        if (facing.lengthSqr() < 0.01) facing = toHead;
-        facing = facing.normalize();
-        if (facing.dot(toHead) < 0.2) facing = toHead;
-        NORMAL.set((float) facing.x, (float) facing.y, (float) facing.z).normalize();
-        ACROSS.set(0, 1, 0).cross(NORMAL);
-        if (ACROSS.lengthSquared() < 0.01f) ACROSS.set((float) toHead.z, 0, (float) -toHead.x);
-        ACROSS.normalize();
-        UP.set(NORMAL).cross(ACROSS).normalize();
+        // Where it opens and how it faces: see RadialGeometry.
+        geometry = RadialGeometry.open(d(head), d(hand), d(pointing));
+        centre = new Vec3(geometry.centre.x, geometry.centre.y, geometry.centre.z);
+        NORMAL.set(geometry.normal);
+        ACROSS.set(geometry.across);
+        UP.set(geometry.up);
         open = true;
         Radial.buzz(HandType.MAIN, 1200);
         Radial.buzz(HandType.OFFHAND, 1200);
     }
 
+    private RadialGeometry geometry;
+
     /** A place of the grid, in the world. */
     private Vec3 place(int index) {
-        float x = (CELL[index][0] - PICTURE_SIZE / 2f) * PIXEL, y = -(CELL[index][1] - PICTURE_SIZE / 2f) * PIXEL;
-        return centre.add(ACROSS.x * x + UP.x * y, ACROSS.y * x + UP.y * y, ACROSS.z * x + UP.z * y);
+        var at = geometry.place(index);
+        return new Vec3(at.x, at.y, at.z);
     }
 
     /** The inventory slot whose place on the grid this point is in, or -1. */
     int slotNear(Vec3 hand) {
-        if (!open) return -1;
-        for (int index = 0; index < 9; index++) {
-            if (SLOT_OF[index] >= 0 && place(index).distanceTo(hand) <= REACH) return SLOT_OF[index];
-        }
-        return -1;
+        if (!open || geometry == null) return -1;
+        int index = geometry.placeNear(d(hand), USABLE);
+        return index < 0 ? -1 : SLOT_OF[index];
     }
 
 
@@ -171,33 +170,25 @@ final class Radial {
         tap(player, HandType.OFFHAND, off);
     }
 
-    private final boolean[] poked = new boolean[2];
-    private final long[] lastTap = {-100, -100};
+    private final TapLogic[] taps = {new TapLogic(), new TapLogic()};
 
     /**
      * A tap: a hand that is holding an object pushes it into a taken slot (through the picture, towards where it faces)
      * and the two swap: the object goes in, what was there comes out into the same hand.
      */
     private void tap(LocalPlayer player, HandType type, int slot) {
-        int side = type == HandType.MAIN ? 0 : 1;
         var local = VisorAPI.client().getVRLocalPlayer();
         InteractionHand mcHand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
-        if (slot < 0 || local == null || local.getPoseData() == null
-            || dev.lumaria.handson.api.PhysicsEntity.inHand(player, mcHand) == null || player.getInventory().getItem(slot).isEmpty()) {
-            poked[side] = false;
-            return;
+        boolean holding = local != null && local.getPoseData() != null && dev.lumaria.handson.api.PhysicsEntity.inHand(player, mcHand) != null;
+        boolean taken = slot >= 0 && !player.getInventory().getItem(slot).isEmpty();
+        double depth = Double.NaN;
+        if (holding && slot >= 0) {
+            Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
+            depth = geometry.depth(d(hand), placeOf(slot));
         }
-        Vec3 hand = local.getPoseData().getHand(type).getPositionVec3().add(HandCollision.offset(type));
-        Vec3 from = place(placeOf(slot));
-        double depth = (hand.x - from.x) * NORMAL.x + (hand.y - from.y) * NORMAL.y + (hand.z - from.z) * NORMAL.z;
-        long now = player.level().getGameTime();
-        if (depth < -0.025 && !poked[side] && now - lastTap[side] > 20) {
-            poked[side] = true;
-            lastTap[side] = now;
+        if (taps[type == HandType.MAIN ? 0 : 1].update(holding, taken, depth, player.level().getGameTime())) {
             Radial.buzz(type, 2500);
             net.neoforged.neoforge.network.PacketDistributor.sendToServer(Radial.putBack(type == HandType.OFFHAND, slot));
-        } else if (depth > -0.01) {
-            poked[side] = false;
         }
     }
 

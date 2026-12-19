@@ -28,6 +28,7 @@ sourceSets.main.resources {
 
 repositories {
     // Add here additional repositories if required by some of the dependencies below.
+    mavenCentral()
 }
 
 base {
@@ -119,6 +120,11 @@ dependencies {
     // Visor is optional at run time; put its jar in libs/ to build.
     compileOnly fileTree(dir: "libs", include: "Visor-*.jar")
 
+    // Plain unit tests of the client's decision-making (client/logic), which needs neither Minecraft nor Visor.
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'org.joml:joml:1.10.5'
+
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
@@ -194,3 +200,8 @@ idea {
 
 // The automated tests live with the mod but do not ship in the jar.
 tasks.named('jar') { exclude 'dev/lumaria/handson/test/**', 'data/handson/structure/**' }
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging { events 'failed'; exceptionFormat 'full' }
+}

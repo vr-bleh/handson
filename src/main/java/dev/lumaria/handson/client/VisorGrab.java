@@ -55,8 +55,12 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     /** A hand this close to the surface of a thing is touching it. */
     private static final double SURFACE_TOUCH = 0.15;
 
-    /** Hands whose grip press we claimed, so their release is ours too. */
-    private final Set<HandType> claimed = EnumSet.noneOf(HandType.class);
+    /** When each hand lets go (pressed, acted on, released, released without an event): see {@link GripLogic}. */
+    private final dev.lumaria.handson.client.logic.GripLogic grips = new dev.lumaria.handson.client.logic.GripLogic();
+
+    private static int idx(HandType type) {
+        return type == HandType.MAIN ? 0 : 1;
+    }
     private final Set<Grabbable> outlined = new java.util.HashSet<>();
     /** The last few positions and angles of each hand, to know how it was moving when it let go. */
     private final Map<HandType, Deque<Vec3>> trail = new EnumMap<>(HandType.class);
@@ -74,8 +78,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
     private final Map<HandType, Integer> swapped = new EnumMap<>(HandType.class);
     private boolean wasUsing;
 
-    /** Hands whose grip is down right now, whether or not we claimed the press. */
-    private final Set<HandType> gripDown = EnumSet.noneOf(HandType.class);
 
     /** The grip buttons, as the events showed them, so they can be asked whether they are really down. */
     private final Map<HandType, org.vmstudio.visor.api.client.input.action.framework.VRActionButton> gripButtons = new EnumMap<>(HandType.class);
@@ -92,59 +94,31 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         }
     }
 
-    /**
-     * Sticky hands: everything here follows the grip's press and release events, so a release that never arrives (the headset
-     * taken off or the Quest menu opened while squeezing, the game paused, another mod handling the event first) leaves the
-     * grip down for good as far as this knows, and what is in the hand stays there. So each tick the grip is also asked
-     * whether it is really down; a hand that thinks it is squeezing and is not has let go.
-     */
-    private void reconcileGrips(LocalPlayer player) {
-        if (PRESSED == null) return;
-        for (HandType type : HandType.values()) {
-            var button = gripButtons.get(type);
-            if (button == null || !gripDown.contains(type)) continue;
-            boolean down;
-            try {
-                down = PRESSED.getBoolean(button);
-            } catch (IllegalAccessException e) {
-                return;
-            }
-            if (down) continue;
-            Profile.note("grip " + type + " is not down but a release never came: letting go");
-            gripDown.remove(type);
-            catching.remove(type);
-            if (claimed.remove(type) && player != null && !climbing.release(type)) {
-                letGo(player, type, type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND, type == HandType.OFFHAND);
-            }
+    /** The grip button itself: whether it is really down, or null if that cannot be read. */
+    private Boolean physicallyDown(HandType type) {
+        var button = gripButtons.get(type);
+        if (PRESSED == null || button == null) return null;
+        try {
+            return PRESSED.getBoolean(button);
+        } catch (IllegalAccessException e) {
+            return null;
         }
     }
 
-    /** Hands whose grip has been open while the server still shows them holding something, and for how long. */
-    private final Map<HandType, Integer> stuck = new EnumMap<>(HandType.class);
-
     /**
-     * Safety net: a disc the server shows in a hand whose grip is open is let go of, whatever went wrong.
-     * (Otherwise it can look held, fly off when released, and then jump back to the hand.)
+     * Sticky hands: a release whose event never came (the headset taken off or the Quest menu opened while squeezing,
+     * the game paused), or something the server still shows in an open hand, is let go of here; see {@link GripLogic}.
      */
-    private void unstick(LocalPlayer player) {
+    private void checkGrips(LocalPlayer player) {
         for (HandType type : HandType.values()) {
             InteractionHand hand = type == HandType.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
-            PhysicsEntity held = PhysicsEntity.inHand(player, hand);
-            boolean shut = held != null && !gripDown.contains(type) && !catching.containsKey(type)
-                && Minecraft.getInstance().screen == null;
-            // A claim whose release never came (a menu opened over it, say) must not keep it in the hand for good.
-            boolean open = shut && (!claimed.contains(type) || stuck.getOrDefault(type, 0) >= 40);
-            if (!shut) {
-                stuck.remove(type);
-                continue;
-            }
-            int ticks = stuck.merge(type, 1, Integer::sum);
-            if (open && (ticks == 6 || ticks == 41)) {
-                Profile.note("unstick " + type + " after " + ticks + " ticks, claimed=" + claimed.contains(type));
-                claimed.remove(type);
-                letGo(player, type, hand, type == HandType.OFFHAND);
-                stuck.put(type, -14);
-            }
+            boolean holding = PhysicsEntity.inHand(player, hand) != null;
+            var action = grips.tick(idx(type), physicallyDown(type), holding, catching.containsKey(type),
+                Minecraft.getInstance().screen != null);
+            if (action != dev.lumaria.handson.client.logic.GripLogic.Action.LET_GO) continue;
+            Profile.note("let go of " + type + " without a release event (holding " + holding + ")");
+            catching.remove(type);
+            if (!climbing.release(type)) letGo(player, type, hand, type == HandType.OFFHAND);
         }
     }
 
@@ -165,7 +139,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         if (age == null) {
             PhysicsEntity held = PhysicsEntity.inHand(player, hand);
             // With the real item already in the hand (the usual case in VR) there is nothing to swap.
-            if (pulled && held != null && !held.isGuided() && !held.isFixture() && gripDown.contains(type)
+            if (pulled && held != null && !held.isGuided() && !held.isFixture() && grips.isDown(idx(type))
                     && game.screen == null && player.getItemInHand(hand).isEmpty()) {
                 send(new Grip(false, Grip.PUT_IN_HAND));
                 swapped.put(type, 0);
@@ -173,7 +147,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
             return;
         }
         ItemStack item = player.getItemInHand(hand);
-        if (!gripDown.contains(type) || age > 60 && item.isEmpty()) {
+        if (!grips.isDown(idx(type)) || age > 60 && item.isEmpty()) {
             // Let go (the release dropped it) or it never came: nothing more to do.
             swapped.remove(type);
         } else if (item.isEmpty()) {
@@ -312,15 +286,14 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         boolean offhand = hand == HandType.OFFHAND;
 
         gripButtons.put(hand, event.getActionButton());
-        if (event.isPressEvent()) gripDown.add(hand);
-        else gripDown.remove(hand);
+        if (event.isPressEvent()) grips.press(idx(hand));
         Profile.note("grip " + (event.isPressEvent() ? "down " : "up ") + hand + ", in hand: "
             + player.getItemInHand(mcHand).getItem() + ", holding: " + PhysicsEntity.inHand(player, mcHand));
 
         if (event.isPressEvent()) {
             if (Minecraft.getInstance().screen != null) return;
             if (HandsOn.canBeObject(player.getItemInHand(mcHand))) {
-                claimed.add(hand);
+                grips.claim(idx(hand));
                 event.setCanceled(true);
                 send(takeOut(player, hand, offhand));
             } else if (player.getItemInHand(mcHand).isEmpty()) {
@@ -329,7 +302,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                     int slot = Radial.slotNear(handPoint(hand));
                     if (slot >= 0 && Radial.takeOut(player, hand, slot)) {
                         send(takeOut(player, hand, offhand));
-                        claimed.add(hand);
+                        grips.claim(idx(hand));
                         event.setCanceled(true);
                         return;
                     }
@@ -353,20 +326,20 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                         if (box == null) {
                             // A wall, a ledge, a ship or a handle: hold on to it.
                             if (climbing.grab(player, hand)) {
-                                claimed.add(hand);
+                                grips.claim(idx(hand));
                                 event.setCanceled(true);
                                 return;
                             }
                             // Pressed on a wall that gave no hold: the squeeze is not for the menu either.
                             if (climbing.against(hand)) {
-                                claimed.add(hand);
+                                grips.claim(idx(hand));
                                 event.setCanceled(true);
                                 return;
                             }
                             // Nothing in reach yet, but if something is on its way, wait for it.
                             if (!incoming(player, hand)) return;
                             catching.put(hand, 8);
-                            claimed.add(hand);
+                            grips.claim(idx(hand));
                             event.setCanceled(true);
                             return;
                         }
@@ -374,10 +347,10 @@ public final class VisorGrab implements VisorAddon, VREventListener {
                             new Quaternionf()));
                     }
                 }
-                claimed.add(hand);
+                grips.claim(idx(hand));
                 event.setCanceled(true);
             }
-        } else if (claimed.remove(hand)) {
+        } else if (grips.release(idx(hand))) {
             catching.remove(hand);
             event.setCanceled(true);
             if (climbing.release(hand)) return;
@@ -709,7 +682,7 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         var local = VisorAPI.client().getVRLocalPlayer();
         VRStateMode state = VisorAPI.clientState().stateMode();
         // Even while the headset is not active: a grip let go of meanwhile has no event.
-        reconcileGrips(player);
+        if (player != null) checkGrips(player);
         if (player == null || local == null || local.getPoseData() == null
             || (state != VRStateMode.ACTIVE && state != VRStateMode.FOCUSED)) {
             trail.clear();
@@ -719,7 +692,6 @@ public final class VisorGrab implements VisorAddon, VREventListener {
         catchArriving(player);
         HandsOnControls.tick(player);
         useHeld(player);
-        unstick(player);
         feel(player);
         for (HandType type : HandType.values()) {
             Deque<Vec3> points = trail.computeIfAbsent(type, key -> new ArrayDeque<>());
